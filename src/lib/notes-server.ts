@@ -1,0 +1,204 @@
+// Server-side note queries. Every function is scoped by userId —
+// a user can only ever see their own notes.
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+
+import { assertDbConfigured, db } from "@/db";
+import { checklistItems, notes, type NoteColor, type NoteType } from "@/db/schema";
+import { cleanTags, isValidColor, type ChecklistItem, type Note } from "@/lib/notes";
+
+function toNote(
+  row: typeof notes.$inferSelect,
+  items: ChecklistItem[],
+): Note {
+  return {
+    id: row.id,
+    title: row.title,
+    type: row.type,
+    body: row.body,
+    color: row.color,
+    pinned: row.pinned,
+    tags: row.tags ?? [],
+    items,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listNotes(userId: string): Promise<Note[]> {
+  assertDbConfigured();
+  const rows = await db
+    .select()
+    .from(notes)
+    .where(eq(notes.userId, userId))
+    .orderBy(desc(notes.pinned), desc(notes.updatedAt));
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  // Items for all notes in a single query.
+  const allItems = (await db.execute(
+    sql`SELECT * FROM checklist_items WHERE note_id IN (${sql.join(
+      ids.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )}) ORDER BY position ASC, created_at ASC`,
+  )) as unknown as {
+    id: string;
+    note_id: string;
+    text: string;
+    done: boolean;
+    position: number;
+  }[];
+  const byNote = new Map<string, ChecklistItem[]>();
+  for (const it of allItems) {
+    const list = byNote.get(it.note_id) ?? [];
+    list.push({ id: it.id, text: it.text, done: it.done, position: it.position });
+    byNote.set(it.note_id, list);
+  }
+  return rows.map((r) => toNote(r, byNote.get(r.id) ?? []));
+}
+
+export async function getNote(
+  userId: string,
+  noteId: string,
+): Promise<Note | null> {
+  assertDbConfigured();
+  const rows = await db
+    .select()
+    .from(notes)
+    .where(and(eq(notes.id, noteId), eq(notes.userId, userId)))
+    .limit(1);
+  if (!rows.length) return null;
+  const items = await db
+    .select()
+    .from(checklistItems)
+    .where(eq(checklistItems.noteId, noteId))
+    .orderBy(asc(checklistItems.position), asc(checklistItems.createdAt));
+  return toNote(
+    rows[0],
+    items.map((i) => ({ id: i.id, text: i.text, done: i.done, position: i.position })),
+  );
+}
+
+export async function createNote(userId: string): Promise<Note> {
+  assertDbConfigured();
+  const rows = await db
+    .insert(notes)
+    .values({ userId, title: "", type: "text", body: "", color: "", pinned: false, tags: [] })
+    .returning();
+  return toNote(rows[0], []);
+}
+
+export type NotePatch = {
+  title?: string;
+  type?: NoteType;
+  body?: string;
+  color?: NoteColor;
+  pinned?: boolean;
+  tags?: string[];
+};
+
+export async function updateNote(
+  userId: string,
+  noteId: string,
+  patch: NotePatch,
+): Promise<Note | null> {
+  assertDbConfigured();
+  const existing = await getNote(userId, noteId);
+  if (!existing) return null;
+
+  const update: Partial<typeof notes.$inferInsert> = { updatedAt: new Date() };
+  if (patch.title !== undefined) update.title = patch.title.slice(0, 200);
+  if (patch.body !== undefined) update.body = patch.body.slice(0, 50000);
+  if (patch.pinned !== undefined) update.pinned = patch.pinned;
+  if (patch.color !== undefined && isValidColor(patch.color)) {
+    update.color = patch.color;
+  }
+  if (patch.tags !== undefined) update.tags = cleanTags(patch.tags.join(","));
+  if (patch.type !== undefined && (patch.type === "text" || patch.type === "checklist")) {
+    update.type = patch.type;
+  }
+  await db
+    .update(notes)
+    .set(update)
+    .where(and(eq(notes.id, noteId), eq(notes.userId, userId)));
+
+  // Converting text -> checklist with no items: create one default
+  // item, like the demo does.
+  if (patch.type === "checklist" && existing.items.length === 0) {
+    await db.insert(checklistItems).values({
+      noteId,
+      text: "လုပ်စရာအသစ်",
+      done: false,
+      position: 0,
+    });
+  }
+  return getNote(userId, noteId);
+}
+
+export async function deleteNote(userId: string, noteId: string): Promise<boolean> {
+  assertDbConfigured();
+  const rows = await db
+    .delete(notes)
+    .where(and(eq(notes.id, noteId), eq(notes.userId, userId)))
+    .returning({ id: notes.id });
+  return rows.length > 0;
+}
+
+export async function addChecklistItem(
+  userId: string,
+  noteId: string,
+  text: string,
+): Promise<ChecklistItem | null> {
+  const note = await getNote(userId, noteId);
+  if (!note) return null;
+  const clean = text.trim().slice(0, 200);
+  if (!clean) return null;
+  const maxPos = note.items.reduce((m, i) => Math.max(m, i.position), -1);
+  const rows = await db
+    .insert(checklistItems)
+    .values({ noteId, text: clean, done: false, position: maxPos + 1 })
+    .returning();
+  await db
+    .update(notes)
+    .set({ updatedAt: new Date() })
+    .where(eq(notes.id, noteId));
+  const r = rows[0];
+  return { id: r.id, text: r.text, done: r.done, position: r.position };
+}
+
+export async function updateChecklistItem(
+  userId: string,
+  noteId: string,
+  itemId: string,
+  patch: { text?: string; done?: boolean },
+): Promise<ChecklistItem | null> {
+  const note = await getNote(userId, noteId);
+  if (!note || !note.items.some((i) => i.id === itemId)) return null;
+  const update: Partial<typeof checklistItems.$inferInsert> = {};
+  if (patch.text !== undefined) update.text = patch.text.slice(0, 200);
+  if (patch.done !== undefined) update.done = patch.done;
+  const rows = await db
+    .update(checklistItems)
+    .set(update)
+    .where(eq(checklistItems.id, itemId))
+    .returning();
+  if (!rows.length) return null;
+  await db
+    .update(notes)
+    .set({ updatedAt: new Date() })
+    .where(eq(notes.id, noteId));
+  const r = rows[0];
+  return { id: r.id, text: r.text, done: r.done, position: r.position };
+}
+
+export async function deleteChecklistItem(
+  userId: string,
+  noteId: string,
+  itemId: string,
+): Promise<boolean> {
+  const note = await getNote(userId, noteId);
+  if (!note || !note.items.some((i) => i.id === itemId)) return false;
+  const rows = await db
+    .delete(checklistItems)
+    .where(eq(checklistItems.id, itemId))
+    .returning({ id: checklistItems.id });
+  return rows.length > 0;
+}
