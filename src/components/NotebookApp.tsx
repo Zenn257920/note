@@ -102,28 +102,97 @@ export default function NotebookApp({
     [notes],
   );
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return notes
-      .filter((n) => {
-        if (nav === "pinned" && !n.pinned) return false;
-        if (nav === "checklist" && n.type !== "checklist") return false;
-        if (activeTag && !n.tags.includes(activeTag)) return false;
-        if (!q) return true;
-        const haystack = [
-          n.title,
-          n.body,
-          n.tags.join(" "),
-          ...n.items.map((i) => i.text),
-        ]
-          .join(" ")
-          .toLowerCase();
-        return haystack.includes(q);
-      })
-      .sort((a, b) => {
-        if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-        return b.updatedAt.localeCompare(a.updatedAt);
-      });
+  // --- search helpers ---
+  // Burmese words have no spaces, and a note's title / body / number are
+  // often written apart ("အဖေ" in the title, the number in the body), so
+  // a plain phrase search misses. Search is therefore:
+  //  1. space-insensitive — "အဖေ့ဖုန်း နံပါတ်" finds "အဖေ့ဖုန်းနံပါတ်"
+  //  2. token-AND — every word of a multi-word query must appear
+  //     somewhere in the note (title, body, tag or checklist item)
+  //  3. digit-insensitive — "091234" finds "09-123-4…"
+  //  4. fallback — when nothing matches exactly, show related notes
+  //     (longest shared text of 3+ chars) instead of an empty list.
+  const searchNorm = (s: string) => s.toLowerCase().normalize("NFC");
+  const searchCompact = (s: string) =>
+    searchNorm(s).replace(/[\s\u200b-\u200d]+/g, "");
+  const searchDigits = (s: string) => searchNorm(s).replace(/\D/g, "");
+
+  function longestShared(a: string, b: string): number {
+    let best = 0;
+    let prev = new Array<number>(b.length + 1).fill(0);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = new Array<number>(b.length + 1).fill(0);
+      for (let j = 1; j <= b.length; j++) {
+        if (a[i - 1] === b[j - 1]) {
+          cur[j] = prev[j - 1] + 1;
+          if (cur[j] > best) best = cur[j];
+        }
+      }
+      prev = cur;
+    }
+    return best;
+  }
+
+  const sortNotes = (list: Note[]) =>
+    [...list].sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
+
+  const { list: filtered, partial: partialResults } = useMemo(() => {
+    const qRaw = search.trim();
+    const base = notes.filter((n) => {
+      if (nav === "pinned" && !n.pinned) return false;
+      if (nav === "checklist" && n.type !== "checklist") return false;
+      if (activeTag && !n.tags.includes(activeTag)) return false;
+      return true;
+    });
+    if (!qRaw) return { list: sortNotes(base), partial: false };
+    const q = searchCompact(qRaw);
+    const tokens = qRaw
+      .split(/\s+/)
+      .map((w) => searchCompact(w))
+      .filter(Boolean);
+    const qDigits = searchDigits(qRaw);
+    const scored = base.map((n) => {
+      const title = searchCompact(n.title);
+      const body = searchCompact(n.body);
+      const tags = searchCompact(n.tags.join(" "));
+      const items = searchCompact(n.items.map((i) => i.text).join(" "));
+      const hay = [title, body, tags, items].join(" ");
+      const hayDigits = searchDigits(hay);
+      let score = 0;
+      if (q && hay.includes(q)) score = 1000;
+      else if (tokens.length > 1 && tokens.every((tok) => hay.includes(tok)))
+        score = 500;
+      else if (qDigits.length >= 4 && hayDigits.includes(qDigits))
+        score = 400;
+      if (score > 0) {
+        if (title.includes(q)) score += 200;
+        if (tags.includes(q)) score += 100;
+      } else if (q.length >= 3) {
+        // Related-note fallback: longest shared text, 3+ chars.
+        const shared = longestShared(q, hay);
+        if (shared >= 3) score = shared;
+      }
+      return { note: n, score };
+    });
+    const exact = scored
+      .filter((s) => s.score >= 400)
+      .sort((a, b) => b.score - a.score);
+    if (exact.length > 0)
+      return {
+        list: sortNotes(exact.map((s) => s.note)),
+        partial: false,
+      };
+    const partial = scored
+      .filter((s) => s.score >= 3)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          b.note.updatedAt.localeCompare(a.note.updatedAt),
+      );
+    return { list: partial.map((s) => s.note), partial: true };
   }, [notes, nav, activeTag, search]);
 
   // --- mutations ---
@@ -226,6 +295,24 @@ export default function NotebookApp({
     setDraftTags(selected?.tags.join(", ") ?? "");
     setNewItemText("");
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Done: flush any pending autosave, then CLOSE the editor (deselect
+  // the note) and scroll back to the list. Previously Done only
+  // scrolled to the top and left the form open.
+  const doneEditing = useCallback(() => {
+    if (!selected) return;
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      void patchNote(selected.id, {
+        title: draftTitle,
+        body: draftBody,
+        tags: cleanTags(draftTags),
+      });
+    }
+    setSelectedId(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [selected, draftTitle, draftBody, draftTags, patchNote]);
 
   const toggleChecklistItem = async (itemId: string, done: boolean) => {
     if (!selected) return;
@@ -460,6 +547,7 @@ export default function NotebookApp({
               <p className="list-sub">
                 {t.foundText.replace("{count}", String(filtered.length))}
                 {saving ? t.savingSuffix : ""}
+                {partialResults ? ` · ${t.partialHint}` : ""}
               </p>
             </div>
             <div className="segmented" role="group" aria-label="View">
@@ -791,7 +879,7 @@ export default function NotebookApp({
                 <button
                   type="button"
                   className="btn-done"
-                  onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                  onClick={() => doneEditing()}
                 >
                   <Check size={15} /> {t.doneBtn}
                 </button>

@@ -63,7 +63,7 @@ const en = {
   resetBusy: "Changing…",
   // --- main app ---
   brandSub: "Text + Checklist • Search by tag",
-  searchPlaceholder: "Search notes… title, text, tag",
+  searchPlaceholder: "Search everything — title, text, tag, phone number",
   searchAria: "Search notes",
   newNote: "New note",
   signOut: "Sign out",
@@ -82,6 +82,7 @@ const en = {
   explainer:
     "Text + checklist notes, organised by tag, for one person only. Images come in Phase 2.",
   foundText: "{count} found · latest edited first",
+  partialHint: "no exact match — showing related notes",
   savingSuffix: " · Saving…",
   emptyTitle: "No notes found",
   emptyBody:
@@ -170,7 +171,7 @@ const my: Strings = {
   resetBtn: "စကားဝှက် ပြောင်းမယ်",
   resetBusy: "သတ်မှတ်နေတယ်…",
   brandSub: "စာ + Checklist • Tag နဲ့ရှာ",
-  searchPlaceholder: "မှတ်စု ရှာရန်… title, စာ, tag",
+  searchPlaceholder: "အကုန်ရှာပါ — title, စာ, tag, ဖုန်းနံပါတ်",
   searchAria: "မှတ်စု ရှာရန်",
   newNote: "အသစ်ရေး",
   signOut: "ထွက်ရန်",
@@ -189,6 +190,7 @@ const my: Strings = {
   explainer:
     "စာ + Checklist မှတ်စု၊ Tag နဲ့ ခွဲမယ်၊ တစ်ယောက်တည်း သုံးမယ်။ ပုံထည့်တာက Phase 2 မှ လာမယ်။",
   foundText: "{count} ခု တွေ့တယ် · နောက်ဆုံး ပြင်ထားတာ အရင်ပြ",
+  partialHint: "တိုက်ရိုက်မတွေ့လို့ ဆက်စပ်မှတ်စုတွေ ပြထားတယ်",
   savingSuffix: " · သိမ်းနေတယ်…",
   emptyTitle: "မှတ်စု မတွေ့ဘူး",
   emptyBody:
