@@ -6,9 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { NotebookPen } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
+import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 
 function ResetPasswordForm() {
   const router = useRouter();
+  const { t } = useLanguage();
   // Guarded: useSearchParams can be null during static prerender.
   const searchParams = useSearchParams();
   const token = searchParams?.get("token") ?? "";
@@ -20,11 +22,11 @@ function ResetPasswordForm() {
     e.preventDefault();
     setError(null);
     if (!token) {
-      setError("Reset link မပြည့်စုံဘူး — email ထဲက link ကို အစကနေ နှိပ်ပါ။");
+      setError(t.resetNoToken);
       return;
     }
     if (password.length < 8) {
-      setError("စကားဝှက်က အနည်းဆုံး ၈ လုံး ရှိရမယ်။");
+      setError(t.passwordShortError);
       return;
     }
     setBusy(true);
@@ -34,9 +36,7 @@ function ResetPasswordForm() {
     });
     setBusy(false);
     if (error) {
-      setError(
-        "သတ်မှတ်လို့မရဘူး — link သက်တမ်း ကုန်သွားပြီလား။ Forgot password ကနေ အသစ်တစ်ခု ထပ်တောင်းပါ။",
-      );
+      setError(t.resetError);
       return;
     }
     router.push("/login?registered=1");
@@ -45,15 +45,24 @@ function ResetPasswordForm() {
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        <div className="brand-mark">
-          <NotebookPen size={22} />
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+          }}
+        >
+          <div className="brand-mark">
+            <NotebookPen size={22} />
+          </div>
+          <LanguageSwitch />
         </div>
-        <h1>စကားဝှက်အသစ်သတ်မှတ်ရန်</h1>
-        <p>အသစ်စကားဝှက် ရိုက်ထည့်ပါ (အနည်းဆုံး ၈ လုံး)။</p>
+        <h1>{t.resetTitle}</h1>
+        <p>{t.resetSubtitle}</p>
         {error && <div className="auth-error">{error}</div>}
         <form onSubmit={onSubmit}>
           <div className="auth-field">
-            <label htmlFor="password">စကားဝှက်အသစ်</label>
+            <label htmlFor="password">{t.newPasswordLabel}</label>
             <input
               id="password"
               type="password"
@@ -64,11 +73,11 @@ function ResetPasswordForm() {
             />
           </div>
           <button className="btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} type="submit">
-            {busy ? "သတ်မှတ်နေတယ်…" : "စကားဝှက် ပြောင်းမယ်"}
+            {busy ? t.resetBusy : t.resetBtn}
           </button>
         </form>
         <div className="auth-links">
-          <Link href="/login">အကောင့်ဝင်ရန် ပြန်သွားမယ်</Link>
+          <Link href="/login">{t.backToSignIn}</Link>
         </div>
       </div>
     </div>

@@ -17,6 +17,8 @@ Tag နဲ့ ခွဲတာ (Folder မရှိ), Pin, အရောင်, Se
 - [x] Pin, 6-colour picker, created/updated time
 - [x] Tags (တစ်မှတ်စုမှာ အများကြီး), search + tag filter
 - [x] Grid / List view, responsive (≤1020px stacked, ≤640px FAB)
+- [x] Language: English by default, EN / မြန်မာ switch on login/register
+      pages and in the app header (choice saved in localStorage)
 - [ ] Images — Phase 2 (Blob storage လိုမယ်)
 - [ ] Sharing with ကလေးလေး — Phase 2
 

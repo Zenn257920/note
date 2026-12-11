@@ -5,8 +5,10 @@ import Link from "next/link";
 import { NotebookPen } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
+import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 
 export default function ForgotPasswordPage() {
+  const { t } = useLanguage();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export default function ForgotPasswordPage() {
     });
     setBusy(false);
     if (error) {
-      setError("ပို့လို့မရဘူး — email မှန်လား ပြန်စစ်ပါ။");
+      setError(t.forgotError);
       return;
     }
     setSent(true);
@@ -34,15 +36,23 @@ export default function ForgotPasswordPage() {
   return (
     <div className="auth-wrap">
       <div className="auth-card">
-        <div className="brand-mark">
-          <NotebookPen size={22} />
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+          }}
+        >
+          <div className="brand-mark">
+            <NotebookPen size={22} />
+          </div>
+          <LanguageSwitch />
         </div>
-        <h1>စကားဝှက်မေ့သွားလား</h1>
-        <p>email ထဲကို စကားဝှက် ပြန်သတ်မှတ်ဖို့ link ပို့ပေးမယ်။</p>
+        <h1>{t.forgotTitle}</h1>
+        <p>{t.forgotSubtitle}</p>
         {sent ? (
           <div className="auth-ok">
-            ပို့ပြီးပြီ — <strong>{email}</strong> inbox ကို စစ်ပါ။ Link က ၁
-            နာရီပဲ သက်တမ်းရှိတယ်။
+            {t.forgotSent.replace("{email}", email)}
           </div>
         ) : (
           <>
@@ -60,13 +70,13 @@ export default function ForgotPasswordPage() {
                 />
               </div>
               <button className="btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} type="submit">
-                {busy ? "ပို့နေတယ်…" : "Reset link ပို့မယ်"}
+                {busy ? t.forgotBusy : t.forgotBtn}
               </button>
             </form>
           </>
         )}
         <div className="auth-links">
-          <Link href="/login">အကောင့်ဝင်ရန် ပြန်သွားမယ်</Link>
+          <Link href="/login">{t.backToSignIn}</Link>
         </div>
       </div>
     </div>

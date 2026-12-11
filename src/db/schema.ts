@@ -82,8 +82,16 @@ export const verification = pgTable("verification", {
 // --- Notes ---
 
 export type NoteType = "text" | "checklist";
-// '' = white (default), otherwise one of the six demo colours.
-export type NoteColor = "" | "yellow" | "mint" | "lav" | "peach" | "sky";
+// '' = white (default), otherwise one of the seven colours (lime added
+// with the Barhtwin/Creatiie redesign — plain text column, no migration).
+export type NoteColor =
+  | ""
+  | "yellow"
+  | "mint"
+  | "lav"
+  | "peach"
+  | "sky"
+  | "lime";
 
 export const notes = pgTable("notes", {
   id: uuid("id").primaryKey().defaultRandom(),

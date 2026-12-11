@@ -125,7 +125,7 @@ export async function updateNote(
   if (patch.type === "checklist" && existing.items.length === 0) {
     await db.insert(checklistItems).values({
       noteId,
-      text: "လုပ်စရာအသစ်",
+      text: "New task",
       done: false,
       position: 0,
     });

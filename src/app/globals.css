@@ -1,31 +1,40 @@
 @import "tailwindcss";
 
-/* Design tokens copied verbatim from the UI demo (notebook-ui-demo). */
+/* Design tokens — Barhtwin style + Creatiie touches (approved demo).
+   Cream background, paper cards, ink borders, orange/teal/lime. */
 :root {
-  --bg: #f4f5f3;
-  --surface: #ffffff;
-  --surface2: #eef1ee;
-  --ink: #131a16;
-  --muted: #6b7a70;
-  --line: #e2e7e2;
-  --accent: #0e6b4f;
-  --accent2: #e9f5ef;
-  --amber: #ffc24b;
-  --shadow: 0 8px 30px rgba(19, 26, 22, 0.08);
+  --bg: #f5f3ea;
+  --surface: #fffefa;
+  --surface2: #efe9d8;
+  --ink: #20201e;
+  --muted: #6f6d62;
+  --line: #20201e;
+  --accent: #00303c;
+  --accent2: #d9cdf8;
+  --orange: #ff6740;
+  --yellow: #f9db64;
+  --lav: #d9cdf8;
+  --tan: #d9a35b;
+  --teal: #00303c;
+  --lime: #c4e727;
+  --amber: #f9db64;
+  --shadow: 4px 4px 0 rgba(32, 32, 30, 0.9);
+  --shadow-soft: 0 8px 30px rgba(32, 32, 30, 0.1);
   --radius: 20px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1210;
-    --surface: #171b18;
-    --surface2: #1e2420;
-    --ink: #eef2ee;
-    --muted: #9aa8a0;
-    --line: #262e28;
-    --accent: #3ecf8e;
-    --accent2: #12291e;
-    --shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+    --bg: #1b1b18;
+    --surface: #262622;
+    --surface2: #2f2f2a;
+    --ink: #f5f3ea;
+    --muted: #a8a69a;
+    --line: #4a4a42;
+    --accent: #c4e727;
+    --accent2: #3a3450;
+    --shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
+    --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -36,10 +45,19 @@
 body {
   margin: 0;
   background: var(--bg);
+  /* Creatiie cream + subtle dot pattern (light theme only). */
+  background-image: radial-gradient(rgba(32, 32, 30, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
   color: var(--ink);
   font-family: var(--font-notebook), "Noto Sans Myanmar", system-ui,
     sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background-image: none;
+  }
 }
 
 button {
@@ -85,8 +103,10 @@ a {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--orange);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -94,9 +114,11 @@ a {
 }
 
 .brand-title {
-  font-size: 18px;
+  font-family: var(--font-display);
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   line-height: 1.1;
 }
 
@@ -147,11 +169,13 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--orange);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
   border-radius: 999px;
-  padding: 11px 16px;
-  font-weight: 700;
+  padding: 9px 16px;
+  font-weight: 800;
   font-size: 14px;
   min-height: 40px;
   white-space: nowrap;
@@ -217,8 +241,8 @@ a {
 
 .nav-row.active {
   background: var(--surface);
-  border-color: var(--line);
-  box-shadow: var(--shadow);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .nav-count {
@@ -248,7 +272,8 @@ a {
 
 .tag-row.active {
   background: var(--accent2);
-  color: var(--accent);
+  color: var(--teal);
+  border: 1.5px solid var(--ink);
 }
 
 .tag-dot {
@@ -266,8 +291,10 @@ a {
 
 .explainer-card {
   margin-top: 24px;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--teal);
+  color: #f5f3ea;
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
   border-radius: 16px;
   padding: 16px;
   font-size: 13px;
@@ -287,10 +314,103 @@ a {
 }
 
 .list-heading {
-  font-size: 26px;
+  font-family: var(--font-display);
+  font-size: 28px;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
   margin: 0;
+}
+
+/* Small handwritten note next to the heading (Caveat). */
+.hand-note {
+  font-family: var(--font-hand);
+  font-size: 21px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--orange);
+  display: inline-block;
+  transform: rotate(-2deg);
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
+/* --- Creatiie marquee band (teal + lime) --- */
+.marquee-band {
+  margin: 14px 0 18px;
+  background: var(--teal);
+  color: var(--lime);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.marquee-track {
+  display: inline-flex;
+  gap: 0;
+  padding: 9px 0;
+  animation: marquee-scroll 22s linear infinite;
+  will-change: transform;
+}
+
+.marquee-track span {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding-right: 8px;
+}
+
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* --- Stats band (live counts, bottom of the notes view) --- */
+.stats-band {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  padding: 14px 18px;
+}
+
+.stat-item {
+  flex: 1;
+  min-width: 90px;
+  text-align: center;
+}
+
+.stat-num {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.stat-num.lime {
+  color: #7a9b00;
+}
+
+.stat-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .list-sub {
@@ -328,8 +448,26 @@ a {
 }
 
 .segmented button.active {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--teal);
+  color: #f5f3ea;
+}
+
+/* Language switch: plain text labels only, NO icon. The Myanmar
+   label must render fully — generous padding + min-width so
+   "မြန်မာ" never clips or overlaps at any width. */
+.lang-switch {
+  flex-shrink: 0;
+}
+
+.lang-switch button {
+  white-space: nowrap;
+  font-family: var(--font-notebook);
+  padding: 7px 14px;
+  min-height: 34px;
+}
+
+.lang-switch button:last-child {
+  min-width: 82px;
 }
 
 .notes-grid {
@@ -344,7 +482,8 @@ a {
 
 .note-card {
   border-radius: 18px;
-  border: 1px solid var(--line);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
   padding: 16px;
   text-align: left;
   width: 100%;
@@ -352,12 +491,12 @@ a {
 }
 
 .note-card:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
 }
 
 .note-card.selected {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--orange);
   outline-offset: 1px;
 }
 
@@ -541,9 +680,10 @@ a {
   border: none;
   outline: none;
   background: transparent;
+  font-family: var(--font-display);
   font-size: 24px;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.01em;
   resize: none;
   width: 100%;
   line-height: 1.25;
@@ -573,8 +713,8 @@ a {
 }
 
 .type-toggle button.active {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--teal);
+  color: #f5f3ea;
   border-color: var(--ink);
 }
 
@@ -764,11 +904,12 @@ a {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--orange);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
   align-items: center;
   justify-content: center;
-  box-shadow: var(--shadow);
   z-index: 30;
 }
 
@@ -785,15 +926,18 @@ a {
   width: 100%;
   max-width: 420px;
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: 2px solid var(--ink);
   border-radius: var(--radius);
   padding: 28px 24px;
   box-shadow: var(--shadow);
 }
 
 .auth-card h1 {
-  font-size: 22px;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
   margin: 12px 0 4px;
 }
 
@@ -898,6 +1042,19 @@ a {
     font-size: 22px;
   }
 
+  .hand-note {
+    font-size: 18px;
+    margin-left: 4px;
+  }
+
+  .marquee-track span {
+    font-size: 12px;
+  }
+
+  .stat-num {
+    font-size: 24px;
+  }
+
   .notes-grid {
     grid-template-columns: 1fr;
   }
@@ -908,5 +1065,11 @@ a {
 
   .fab {
     display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
   }
 }

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
+import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 import {
   COLOR_TINTS,
   NOTE_COLORS,
@@ -55,6 +56,7 @@ export default function NotebookApp({
   dbError: boolean;
 }) {
   const router = useRouter();
+  const { locale, t } = useLanguage();
   const [notes, setNotes] = useState<Note[]>(initialNotes);
   const [selectedId, setSelectedId] = useState<string | null>(
     initialNotes[0]?.id ?? null,
@@ -92,6 +94,10 @@ export default function NotebookApp({
       all: notes.length,
       pinned: notes.filter((n) => n.pinned).length,
       checklist: notes.filter((n) => n.type === "checklist").length,
+      openTodos: notes.reduce(
+        (sum, n) => sum + n.items.filter((i) => !i.done).length,
+        0,
+      ),
     }),
     [notes],
   );
@@ -133,13 +139,13 @@ export default function NotebookApp({
         setNotes((prev) => prev.map((n) => (n.id === id ? note : n)));
         return note;
       } catch (e) {
-        setError(e instanceof Error ? e.message : "save failed");
+        setError(e instanceof Error ? e.message : t.saveFailed);
         return null;
       } finally {
         setSaving(false);
       }
     },
-    [],
+    [t],
   );
 
   // Debounced autosave for title/body/tags.
@@ -173,9 +179,9 @@ export default function NotebookApp({
       setSearch("");
       setFocusTitle(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "create failed");
+      setError(e instanceof Error ? e.message : t.createFailed);
     }
-  }, []);
+  }, [t]);
 
   const selectNote = useCallback((id: string) => {
     setSelectedId(id);
@@ -189,7 +195,7 @@ export default function NotebookApp({
 
   const deleteNote = useCallback(async () => {
     if (!selected) return;
-    if (!window.confirm(`"${selected.title || "ခေါင်းစဉ်မရှိ"}" ကို ဖျက်မလား?`)) return;
+    if (!window.confirm(t.deleteConfirm.replace("{title}", selected.title || t.untitled))) return;
     try {
       await api(`/api/notes/${selected.id}`, { method: "DELETE" });
       setNotes((prev) => {
@@ -198,9 +204,9 @@ export default function NotebookApp({
         return rest;
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "delete failed");
+      setError(e instanceof Error ? e.message : t.deleteFailed);
     }
-  }, [selected]);
+  }, [selected, t]);
 
   const signOut = useCallback(async () => {
     await authClient.signOut();
@@ -260,7 +266,7 @@ export default function NotebookApp({
         method: "PATCH",
         body: JSON.stringify({ text }),
       }).catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : "save failed"),
+        setError(e instanceof Error ? e.message : t.saveFailed),
       );
     }, 600);
   };
@@ -310,7 +316,7 @@ export default function NotebookApp({
     }
   };
 
-  const heading = activeTag ? `#${activeTag}` : "မှတ်စု အားလုံး";
+  const heading = activeTag ? `#${activeTag}` : t.allNotes;
 
   return (
     <>
@@ -320,7 +326,7 @@ export default function NotebookApp({
         </div>
         <div>
           <div className="brand-title">Notebook</div>
-          <div className="brand-sub">စာ + Checklist • Tag နဲ့ရှာ</div>
+          <div className="brand-sub">{t.brandSub}</div>
         </div>
         <span className="domain-pill">notes.kaunghtetzanthar.com</span>
         <label className="search-wrap">
@@ -328,8 +334,8 @@ export default function NotebookApp({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="မှတ်စု ရှာရန်… title, စာ, tag"
-            aria-label="မှတ်စု ရှာရန်"
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchAria}
           />
         </label>
         <button
@@ -337,7 +343,7 @@ export default function NotebookApp({
           onClick={() => void createNote()}
           type="button"
         >
-          <Plus size={16} /> အသစ်ရေး
+          <Plus size={16} /> {t.newNote}
         </button>
         <button
           className="btn-ghost"
@@ -345,8 +351,9 @@ export default function NotebookApp({
           type="button"
           title={userName}
         >
-          <LogOut size={15} /> ထွက်ရန်
+          <LogOut size={15} /> {t.signOut}
         </button>
+        <LanguageSwitch />
       </header>
 
       {dbError && (
@@ -354,8 +361,7 @@ export default function NotebookApp({
           className="auth-error"
           style={{ margin: "16px 20px 0", maxWidth: 1400 }}
         >
-          DATABASE_URL မချိတ်ရသေးပါ — မှတ်စု သိမ်းလို့မရသေးဘူး။ README.md
-          က Setup အဆင့်အတိုင်း Neon project လုပ်ပြီး DATABASE_URL ထည့်ပါ။
+{t.dbError}
         </div>
       )}
       {error && (
@@ -363,7 +369,8 @@ export default function NotebookApp({
           className="auth-error"
           style={{ margin: "16px 20px 0", maxWidth: 1400 }}
         >
-          သိမ်းလို့မရဘူး: {error}
+          {t.saveFailedPrefix}
+          {error}
         </div>
       )}
 
@@ -379,7 +386,7 @@ export default function NotebookApp({
                 setActiveTag(null);
               }}
             >
-              <BookOpen size={16} /> အားလုံး
+              <BookOpen size={16} /> {t.all}
               <span className="nav-count">{counts.all}</span>
             </button>
             <button
@@ -407,7 +414,7 @@ export default function NotebookApp({
           </nav>
 
           <p className="section-label" style={{ marginTop: 22 }}>
-            Tags — Folder အစား
+            {t.tagsLabel}
           </p>
           <div className="tag-list">
             <button
@@ -415,7 +422,7 @@ export default function NotebookApp({
               className={`tag-row ${!activeTag ? "active" : ""}`}
               onClick={() => setActiveTag(null)}
             >
-              Tag အားလုံး
+              {t.allTags}
               <span className="tag-count">{notes.length}</span>
             </button>
             {tagCounts.map(([tag, count]) => (
@@ -439,18 +446,20 @@ export default function NotebookApp({
 
           <div className="explainer-card">
             <strong>Notebook V1</strong>
-            စာ + Checklist မှတ်စု၊ Tag နဲ့ ခွဲမယ်၊ တစ်ယောက်တည်း သုံးမယ်။
-            ပုံထည့်တာက Phase 2 မှ လာမယ်။
+            {t.explainer}
           </div>
         </aside>
 
         <section className="list-pane">
           <div className="list-head-row">
             <div>
-              <h1 className="list-heading">{heading}</h1>
+              <h1 className="list-heading">
+                {heading}
+                <span className="hand-note">{t.handNote}</span>
+              </h1>
               <p className="list-sub">
-                {filtered.length} ခု တွေ့တယ် · နောက်ဆုံး ပြင်ထားတာ အရင်ပြ
-                {saving ? " · သိမ်းနေတယ်…" : ""}
+                {t.foundText.replace("{count}", String(filtered.length))}
+                {saving ? t.savingSuffix : ""}
               </p>
             </div>
             <div className="segmented" role="group" aria-label="View">
@@ -471,11 +480,20 @@ export default function NotebookApp({
             </div>
           </div>
 
+          {/* Creatiie teal + lime marquee — decorative, sits above the
+              notes grid and never blocks the editor. Duplicated text
+              makes the loop seamless. */}
+          <div className="marquee-band" aria-hidden="true">
+            <div className="marquee-track">
+              <span>{t.marqueeText}</span>
+              <span>{t.marqueeText}</span>
+            </div>
+          </div>
+
           {filtered.length === 0 ? (
             <div className="empty-state">
-              <strong>မှတ်စု မတွေ့ဘူး</strong>
-              ရှာတာ / tag ပြောင်းကြည့်ပါ၊ ဒါမှမဟုတ် အသစ်ရေး နှိပ်ပြီး
-              မှတ်စု အသစ်တစ်ခု ရေးပါ။
+              <strong>{t.emptyTitle}</strong>
+              {t.emptyBody}
             </div>
           ) : (
             <div className={`notes-grid ${view === "list" ? "list-mode" : ""}`}>
@@ -506,7 +524,7 @@ export default function NotebookApp({
                       )}
                     </span>
                     <span className="card-title">
-                      {note.title || "ခေါင်းစဉ်မရှိ"}
+                      {note.title || t.untitled}
                     </span>
                     {note.type === "checklist" ? (
                       <>
@@ -538,7 +556,9 @@ export default function NotebookApp({
                           />
                         </span>
                         <span className="progress-label">
-                          {doneCount} / {note.items.length} ပြီးပြီ
+                          {t.progressDone
+                            .replace("{done}", String(doneCount))
+                            .replace("{total}", String(note.items.length))}
                         </span>
                       </>
                     ) : (
@@ -556,13 +576,29 @@ export default function NotebookApp({
                       </span>
                     )}
                     <span className="card-date">
-                      {formatNoteDate(note.updatedAt)}
+                      {formatNoteDate(note.updatedAt, locale)}
                     </span>
                   </button>
                 );
               })}
             </div>
           )}
+
+          {/* Live stats band — bottom of the notes view. */}
+          <div className="stats-band" aria-label="Note stats">
+            <div className="stat-item">
+              <div className="stat-num">{counts.all}</div>
+              <div className="stat-label">{t.statsNotes}</div>
+            </div>
+            <div className="stat-item">
+              <div className="stat-num">{counts.pinned}</div>
+              <div className="stat-label">{t.statsPinned}</div>
+            </div>
+            <div className="stat-item">
+              <div className="stat-num lime">{counts.openTodos}</div>
+              <div className="stat-label">{t.statsTodos}</div>
+            </div>
+          </div>
         </section>
 
         <section className="editor-pane" ref={editorRef}>
@@ -570,13 +606,13 @@ export default function NotebookApp({
             <>
               <div className="editor-meta">
                 <span>
-                  နောက်ဆုံး ပြင် · {formatNoteDate(selected.updatedAt)} •{" "}
+                  {t.lastEdited} · {formatNoteDate(selected.updatedAt, locale)} •{" "}
                   {selected.type === "checklist" ? "Checklist" : "Text"} note
                 </span>
                 <button
                   type="button"
                   className={`pin-btn ${selected.pinned ? "active" : ""}`}
-                  aria-label={selected.pinned ? "Pin ဖြုတ်ရန်" : "Pin ရန်"}
+                  aria-label={selected.pinned ? t.unpinAria : t.pinAria}
                   onClick={() =>
                     void patchNote(selected.id, { pinned: !selected.pinned })
                   }
@@ -590,8 +626,8 @@ export default function NotebookApp({
                 className="editor-title"
                 rows={1}
                 value={draftTitle}
-                placeholder="ခေါင်းစဉ်…"
-                aria-label="ခေါင်းစဉ်"
+                placeholder={t.titlePlaceholder}
+                aria-label={t.titleAria}
                 onChange={(e) => {
                   setDraftTitle(e.target.value);
                   scheduleSave(selected.id, { title: e.target.value });
@@ -604,7 +640,7 @@ export default function NotebookApp({
                   className={selected.type === "text" ? "active" : ""}
                   onClick={() => void switchType("text")}
                 >
-                  <FileText size={15} /> စာသား Note
+                  <FileText size={15} /> {t.textNoteBtn}
                 </button>
                 <button
                   type="button"
@@ -619,8 +655,8 @@ export default function NotebookApp({
                 <textarea
                   className="editor-body"
                   value={draftBody}
-                  placeholder="ဒီမှာ ရေးပါ…"
-                  aria-label="မှတ်စု စာသား"
+                  placeholder={t.bodyPlaceholder}
+                  aria-label={t.bodyAria}
                   onChange={(e) => {
                     setDraftBody(e.target.value);
                     scheduleSave(selected.id, { body: e.target.value });
@@ -639,7 +675,7 @@ export default function NotebookApp({
                       <button
                         type="button"
                         className={`check-toggle ${item.done ? "done" : ""}`}
-                        aria-label={item.done ? "မပြီးသေးဟု သတ်မှတ်ရန်" : "ပြီးပြီဟု သတ်မှတ်ရန်"}
+                        aria-label={item.done ? t.markNotDoneAria : t.markDoneAria}
                         onClick={() =>
                           void toggleChecklistItem(item.id, !item.done)
                         }
@@ -658,7 +694,7 @@ export default function NotebookApp({
                       <button
                         type="button"
                         className="check-delete"
-                        aria-label="Item ဖျက်ရန်"
+                        aria-label={t.deleteItemAria}
                         onClick={() => void deleteChecklistItem(item.id)}
                       >
                         <X size={15} />
@@ -668,8 +704,8 @@ export default function NotebookApp({
                   <div className="check-add-row">
                     <input
                       value={newItemText}
-                      placeholder="Checklist item အသစ်… Enter နှိပ်"
-                      aria-label="Checklist item အသစ်"
+                      placeholder={t.newItemPlaceholder}
+                      aria-label={t.newItemAria}
                       onChange={(e) => setNewItemText(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
@@ -683,19 +719,19 @@ export default function NotebookApp({
                       className="btn-add-item"
                       onClick={() => void addChecklistItem()}
                     >
-                      + ထည့်
+                      {t.addItem}
                     </button>
                   </div>
                 </div>
               )}
 
               <div>
-                <p className="field-label">Tags — comma နဲ့ ခွဲရေး</p>
+                <p className="field-label">{t.tagsFieldLabel}</p>
                 <input
                   className="tag-input"
                   style={{ marginTop: 8 }}
                   value={draftTags}
-                  placeholder="ဥပမာ: study, react, idea"
+                  placeholder={t.tagsPlaceholder}
                   aria-label="Tags"
                   onChange={(e) => {
                     setDraftTags(e.target.value);
@@ -716,7 +752,7 @@ export default function NotebookApp({
               </div>
 
               <div>
-                <p className="field-label">အရောင်</p>
+                <p className="field-label">{t.colourLabel}</p>
                 <div className="swatch-row" style={{ marginTop: 8 }}>
                   {NOTE_COLORS.map((c) => (
                     <button
@@ -724,8 +760,8 @@ export default function NotebookApp({
                       key={c.id || "white"}
                       className={`swatch ${selected.color === c.id ? "selected" : ""}`}
                       style={{ background: c.swatch }}
-                      aria-label={`အရောင် ${c.label}`}
-                      title={c.label}
+                      aria-label={`${t.colourAriaPrefix}${locale === "my" ? c.labelMy : c.label}`}
+                      title={locale === "my" ? c.labelMy : c.label}
                       onClick={() =>
                         void patchNote(selected.id, {
                           color: c.id as NoteColor,
@@ -741,7 +777,7 @@ export default function NotebookApp({
                   size={16}
                   style={{ verticalAlign: "-3px", marginRight: 6 }}
                 />
-                ပုံ ထည့်ရန် — Phase 2 မှ လာမယ်
+                {t.phase2}
               </div>
 
               <div className="editor-footer">
@@ -750,22 +786,21 @@ export default function NotebookApp({
                   className="btn-delete"
                   onClick={() => void deleteNote()}
                 >
-                  <Trash2 size={15} /> ဖျက်မယ်
+                  <Trash2 size={15} /> {t.deleteBtn}
                 </button>
                 <button
                   type="button"
                   className="btn-done"
                   onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
                 >
-                  <Check size={15} /> ပြီးပြီ
+                  <Check size={15} /> {t.doneBtn}
                 </button>
               </div>
             </>
           ) : (
             <div className="empty-state">
-              <strong>မှတ်စု မရွေးရသေးဘူး</strong>
-              ဘယ်ဘက်က မှတ်စုတစ်ခုကို နှိပ်ပါ၊ ဒါမှမဟုတ် “အသစ်ရေး” နဲ့
-              အသစ်တစ်ခု ရေးပါ။
+              <strong>{t.noNoteTitle}</strong>
+              {t.noNoteBody}
             </div>
           )}
         </section>
@@ -774,7 +809,7 @@ export default function NotebookApp({
       <button
         type="button"
         className="fab"
-        aria-label="မှတ်စု အသစ်ရေး"
+        aria-label={t.fabAria}
         onClick={() => void createNote()}
       >
         <Plus size={24} />

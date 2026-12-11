@@ -26,15 +26,22 @@ export type Note = {
 };
 
 // Colour picker swatches (hexes differ from the card tints below).
-export const NOTE_COLORS: { id: NoteColor; label: string; swatch: string }[] =
-  [
-    { id: "", label: "အဖြူ", swatch: "#ffffff" },
-    { id: "yellow", label: "အဝါ", swatch: "#FFF3A3" },
-    { id: "mint", label: "စိမ်း", swatch: "#BFE8CC" },
-    { id: "lav", label: "ခရမ်း", swatch: "#D6D0FF" },
-    { id: "peach", label: "မက်မွန်", swatch: "#FFD2B8" },
-    { id: "sky", label: "ကောင်းကင်", swatch: "#BFD9FF" },
-  ];
+// `label` is the English name, `labelMy` the Myanmar name — the
+// language switch picks between them (see src/lib/i18n.tsx).
+export const NOTE_COLORS: {
+  id: NoteColor;
+  label: string;
+  labelMy: string;
+  swatch: string;
+}[] = [
+  { id: "", label: "White", labelMy: "အဖြူ", swatch: "#ffffff" },
+  { id: "yellow", label: "Yellow", labelMy: "အဝါ", swatch: "#FFF3A3" },
+  { id: "mint", label: "Green", labelMy: "စိမ်း", swatch: "#BFE8CC" },
+  { id: "lav", label: "Purple", labelMy: "ခရမ်း", swatch: "#D6D0FF" },
+  { id: "peach", label: "Peach", labelMy: "မက်မွန်", swatch: "#FFD2B8" },
+  { id: "sky", label: "Sky", labelMy: "ကောင်းကင်", swatch: "#BFD9FF" },
+  { id: "lime", label: "Lime", labelMy: "စိမ်းနု", swatch: "#C4E727" },
+];
 
 // Card background tint per colour (light theme).
 export const COLOR_TINTS: Record<NoteColor, string> = {
@@ -44,6 +51,7 @@ export const COLOR_TINTS: Record<NoteColor, string> = {
   lav: "#ECE9FF",
   peach: "#FFEFE6",
   sky: "#E6F0FF",
+  lime: "#F2F9D8",
 };
 
 // Tag dot colours from the demo.
@@ -75,12 +83,17 @@ export function cleanTags(raw: string): string[] {
 }
 
 export function isValidColor(v: string): v is NoteColor {
-  return v === "" || ["yellow", "mint", "lav", "peach", "sky"].includes(v);
+  return (
+    v === "" || ["yellow", "mint", "lav", "peach", "sky", "lime"].includes(v)
+  );
 }
 
-// Demo-style date label: "အခုပဲ" / "ဒီနေ့ 1:20 PM" /
-// "မနေ့က 9:40 PM" / "Dec 8 8:12 PM".
-export function formatNoteDate(iso: string): string {
+// Demo-style date label, in the current language:
+// "Just now" / "Today 1:20 PM" / "Yesterday 9:40 PM" / "Dec 8 8:12 PM".
+export function formatNoteDate(
+  iso: string,
+  locale: "en" | "my" = "en",
+): string {
   const d = new Date(iso);
   const now = new Date();
   const diffMin = Math.floor((now.getTime() - d.getTime()) / 60000);
@@ -88,12 +101,16 @@ export function formatNoteDate(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
-  if (diffMin < 1) return "အခုပဲ";
+  const justNow = locale === "my" ? "အခုပဲ" : "Just now";
+  const today = locale === "my" ? "ဒီနေ့ " : "Today ";
+  const yesterday = locale === "my" ? "မနေ့က " : "Yesterday ";
+  if (diffMin < 1) return justNow;
   const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) return `ဒီနေ့ ${time}`;
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return `မနေ့က ${time}`;
+  if (sameDay) return `${today}${time}`;
+  const yesterdayDate = new Date(now);
+  yesterdayDate.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterdayDate.toDateString())
+    return `${yesterday}${time}`;
   const date = d.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
