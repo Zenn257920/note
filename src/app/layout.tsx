@@ -1,34 +1,14 @@
 import type { Metadata } from "next";
-import {
-  Bricolage_Grotesque,
-  Caveat,
-  Noto_Sans_Myanmar,
-} from "next/font/google";
+// Self-hosted fonts via Fontsource (npm packages, no Google Fonts fetch
+// at build time): Vercel's build failed fetching these from Google Fonts
+// ("Cannot read properties of null" in next/font/google), so the fonts
+// now come from node_modules instead.
+import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/caveat";
+import "@fontsource-variable/noto-sans-myanmar";
 
 import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
-
-// Barhtwin-style display font (English) + handwritten accent font.
-const bricolage = Bricolage_Grotesque({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-bricolage",
-  display: "swap",
-});
-
-const caveat = Caveat({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-caveat",
-  display: "swap",
-});
-
-const notoSansMyanmar = Noto_Sans_Myanmar({
-  subsets: ["myanmar"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-noto-myanmar",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Notebook — notes.kaunghtetzanthar.com",
@@ -44,15 +24,14 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${bricolage.variable} ${caveat.variable} ${notoSansMyanmar.variable}`}
         style={{
           // Bricolage Grotesque for Latin, Noto Sans Myanmar for Burmese.
           ["--font-notebook" as string]:
-            "var(--font-bricolage), var(--font-noto-myanmar), system-ui, sans-serif",
+            '"Bricolage Grotesque Variable", "Noto Sans Myanmar Variable", system-ui, sans-serif',
           ["--font-display" as string]:
-            "var(--font-bricolage), var(--font-noto-myanmar), system-ui, sans-serif",
+            '"Bricolage Grotesque Variable", "Noto Sans Myanmar Variable", system-ui, sans-serif',
           ["--font-hand" as string]:
-            "var(--font-caveat), var(--font-noto-myanmar), cursive",
+            '"Caveat Variable", "Noto Sans Myanmar Variable", cursive',
         }}
       >
         {/* Apply a saved Myanmar choice before hydration so the
