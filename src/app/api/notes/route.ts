@@ -13,11 +13,14 @@ export async function GET() {
   }
 }
 
-export async function POST() {
+export async function POST(req: Request) {
   const userId = await requireUserId();
   if (!userId) return unauthorized();
   try {
-    const note = await createNote(userId);
+    const body = (await req.json().catch(() => ({}))) as Parameters<
+      typeof createNote
+    >[1];
+    const note = await createNote(userId, body ?? {});
     return Response.json({ note }, { status: 201 });
   } catch (error) {
     console.error("[POST /api/notes]", error);

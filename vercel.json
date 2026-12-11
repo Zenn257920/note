@@ -1,0 +1,7 @@
+{
+  // Run server functions in Singapore (sin1), next to the Neon
+  // database (aws-ap-southeast-1). Vercel's default region is
+  // Washington DC — every database round-trip crossed the Pacific,
+  // which made the app feel slow from Myanmar.
+  "regions": ["sin1"]
+}

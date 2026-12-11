@@ -59,6 +59,14 @@ export default function NotebookApp({
   // Clean single-pane layout: start on the list; opening a note
   // shows the editor instead of the list.
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Draft mode: "New note" opens a blank editor WITHOUT creating a
+  // database row. The note is only created when Done is pressed.
+  // selected stays null while drafting; these hold the draft.
+  const [drafting, setDrafting] = useState(false);
+  const [draftType, setDraftType] = useState<"text" | "checklist">("text");
+  const [draftItems, setDraftItems] = useState<Note["items"]>([]);
+  const [draftPinned, setDraftPinned] = useState(false);
+  const [draftColor, setDraftColor] = useState<NoteColor>("");
   const [search, setSearch] = useState("");
   const [nav, setNav] = useState<NavFilter>("all");
   const [activeTag, setActiveTag] = useState<string | null>(null);
@@ -221,25 +229,44 @@ export default function NotebookApp({
     [patchNote],
   );
 
-  const createNote = useCallback(async () => {
+  // "New note": open a blank editor only — nothing is created in
+  // the database until Done is pressed.
+  const startDraft = useCallback(() => {
     setError(null);
-    try {
-      const { note } = await api<{ note: Note }>("/api/notes", {
-        method: "POST",
-      });
-      setNotes((prev) => [note, ...prev]);
-      setSelectedId(note.id);
-      setNav("all");
-      setActiveTag(null);
-      setSearch("");
-      setFocusTitle(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t.createFailed);
-    }
-  }, [t]);
+    setDraftTitle("");
+    setDraftBody("");
+    setDraftTags("");
+    setDraftType("text");
+    setDraftItems([]);
+    setDraftPinned(false);
+    setDraftColor("");
+    setNewItemText("");
+    setSelectedId(null);
+    setDrafting(true);
+    setNav("all");
+    setActiveTag(null);
+    setSearch("");
+    setFocusTitle(true);
+  }, []);
+
+  // Throw the draft away — nothing was ever saved, so there is no
+  // row to delete. Used by X / Escape while drafting.
+  const cancelDraft = useCallback(() => {
+    setDrafting(false);
+    setDraftTitle("");
+    setDraftBody("");
+    setDraftTags("");
+    setDraftType("text");
+    setDraftItems([]);
+    setDraftPinned(false);
+    setDraftColor("");
+    setNewItemText("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
 
   const selectNote = useCallback((id: string) => {
     setSelectedId(id);
+    setDrafting(false);
     setTimeout(
       () => editorRef.current?.scrollIntoView({ behavior: "smooth" }),
       50,
@@ -253,6 +280,7 @@ export default function NotebookApp({
       await api(`/api/notes/${selected.id}`, { method: "DELETE" });
       setNotes((prev) => prev.filter((n) => n.id !== selected.id));
       setSelectedId(null);
+      setDrafting(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : t.deleteFailed);
     }
@@ -277,11 +305,17 @@ export default function NotebookApp({
     setNewItemText("");
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Done / Close: flush any pending autosave, then CLOSE the editor
+  // Close: flush any pending autosave, then CLOSE the editor
   // (deselect the note) and scroll back to the list. An empty note
   // (nothing typed at all) is discarded instead of left behind as an
   // "Untitled" card — otherwise closing feels like it did nothing.
-  const doneEditing = useCallback(() => {
+  // Used by the X button and Escape. While drafting there is no row
+  // yet, so closing just throws the draft away.
+  const closeEditor = useCallback(() => {
+    if (drafting) {
+      cancelDraft();
+      return;
+    }
     if (!selected) return;
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
@@ -294,6 +328,7 @@ export default function NotebookApp({
       selected.items.length === 0;
     const id = selected.id;
     setSelectedId(null);
+    setDrafting(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (empty) {
       void api(`/api/notes/${id}`, { method: "DELETE" })
@@ -308,19 +343,91 @@ export default function NotebookApp({
       body: draftBody,
       tags: cleanTags(draftTags),
     });
-  }, [selected, draftTitle, draftBody, draftTags, patchNote]);
+  }, [drafting, cancelDraft, selected, draftTitle, draftBody, draftTags, patchNote]);
+
+  // Done: while drafting this is the moment the note is CREATED —
+  // POST the whole draft, then chain into a fresh blank draft so
+  // the user can keep adding notes one after another. An empty
+  // draft creates nothing. Editing an old note just closes.
+  const doneEditing = useCallback(() => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    if (drafting) {
+      const empty =
+        !draftTitle.trim() &&
+        !draftBody.trim() &&
+        cleanTags(draftTags).length === 0 &&
+        draftItems.length === 0;
+      if (empty) {
+        cancelDraft();
+        return;
+      }
+      setSaving(true);
+      setError(null);
+      void api<{ note: Note }>("/api/notes", {
+        method: "POST",
+        body: JSON.stringify({
+          title: draftTitle,
+          body: draftBody,
+          tags: cleanTags(draftTags),
+          type: draftType,
+          color: draftColor,
+          pinned: draftPinned,
+          items: draftItems.map((i) => ({ text: i.text, done: i.done })),
+        }),
+      })
+        .then(({ note }) => {
+          setNotes((prev) => [note, ...prev]);
+          setDraftTitle("");
+          setDraftBody("");
+          setDraftTags("");
+          setDraftType("text");
+          setDraftItems([]);
+          setDraftPinned(false);
+          setDraftColor("");
+          setNewItemText("");
+          setFocusTitle(true);
+        })
+        .catch((e: unknown) =>
+          setError(e instanceof Error ? e.message : t.createFailed),
+        )
+        .finally(() => setSaving(false));
+      return;
+    }
+    closeEditor();
+  }, [
+    drafting,
+    cancelDraft,
+    draftTitle,
+    draftBody,
+    draftTags,
+    draftType,
+    draftColor,
+    draftPinned,
+    draftItems,
+    closeEditor,
+    t,
+  ]);
 
   // Escape closes the editor too.
   useEffect(() => {
-    if (!selected) return;
+    if (!selected && !drafting) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") doneEditing();
+      if (e.key === "Escape") closeEditor();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, doneEditing]);
+  }, [selected, drafting, closeEditor]);
 
   const toggleChecklistItem = async (itemId: string, done: boolean) => {
+    if (drafting) {
+      setDraftItems((prev) =>
+        prev.map((i) => (i.id === itemId ? { ...i, done } : i)),
+      );
+      return;
+    }
     if (!selected) return;
     const { item } = await api<{ item: Note["items"][number] }>(
       `/api/notes/${selected.id}/items/${itemId}`,
@@ -340,6 +447,12 @@ export default function NotebookApp({
   };
 
   const renameChecklistItem = (itemId: string, text: string) => {
+    if (drafting) {
+      setDraftItems((prev) =>
+        prev.map((i) => (i.id === itemId ? { ...i, text } : i)),
+      );
+      return;
+    }
     if (!selected) return;
     setNotes((prev) =>
       prev.map((n) =>
@@ -365,9 +478,22 @@ export default function NotebookApp({
   };
 
   const addChecklistItem = async () => {
-    if (!selected || !newItemText.trim()) return;
+    if (!newItemText.trim()) return;
     const text = newItemText.trim();
     setNewItemText("");
+    if (drafting) {
+      setDraftItems((prev) => [
+        ...prev,
+        {
+          id: `draft-${Date.now()}-${prev.length}`,
+          text,
+          done: false,
+          position: prev.length,
+        },
+      ]);
+      return;
+    }
+    if (!selected) return;
     const { item } = await api<{ item: Note["items"][number] }>(
       `/api/notes/${selected.id}/items`,
       { method: "POST", body: JSON.stringify({ text }) },
@@ -382,6 +508,10 @@ export default function NotebookApp({
   };
 
   const deleteChecklistItem = async (itemId: string) => {
+    if (drafting) {
+      setDraftItems((prev) => prev.filter((i) => i.id !== itemId));
+      return;
+    }
     if (!selected) return;
     await api(`/api/notes/${selected.id}/items/${itemId}`, {
       method: "DELETE",
@@ -400,6 +530,21 @@ export default function NotebookApp({
   };
 
   const switchType = async (type: "text" | "checklist") => {
+    if (drafting) {
+      if (draftType === type) return;
+      setDraftType(type);
+      if (type === "checklist" && draftItems.length === 0) {
+        setDraftItems([
+          {
+            id: `draft-${Date.now()}`,
+            text: "New task",
+            done: false,
+            position: 0,
+          },
+        ]);
+      }
+      return;
+    }
     if (!selected || selected.type === type) return;
     const note = await patchNote(selected.id, { type });
     if (note) {
@@ -408,6 +553,36 @@ export default function NotebookApp({
       setSelectedId(note.id);
     }
   };
+
+  // The note the editor shows: the selected saved note, or the
+  // unsaved draft (built live from the draft fields).
+  const editing: Note | null = useMemo(() => {
+    if (selected) return selected;
+    if (!drafting) return null;
+    const now = new Date().toISOString();
+    return {
+      id: "draft",
+      title: draftTitle,
+      type: draftType,
+      body: draftBody,
+      color: draftColor,
+      pinned: draftPinned,
+      tags: cleanTags(draftTags),
+      items: draftItems,
+      createdAt: now,
+      updatedAt: now,
+    };
+  }, [
+    selected,
+    drafting,
+    draftTitle,
+    draftType,
+    draftBody,
+    draftColor,
+    draftPinned,
+    draftTags,
+    draftItems,
+  ]);
 
   const filterChip = (key: NavFilter, label: string, count: number) => (
     <button
@@ -442,7 +617,7 @@ export default function NotebookApp({
         </label>
         <button
           className="btn-primary"
-          onClick={() => void createNote()}
+          onClick={() => startDraft()}
           type="button"
         >
           <Plus size={16} /> {t.newNote}
@@ -479,19 +654,25 @@ export default function NotebookApp({
       )}
 
       <div className="shell">
-        {selected ? (
+        {editing ? (
           <section className="editor-pane" ref={editorRef}>
             <div className="editor-meta">
               <span>
-                {t.lastEdited} · {formatNoteDate(selected.updatedAt, locale)} •{" "}
-                {selected.type === "checklist" ? "Checklist" : "Text"} note
+                {drafting ? (
+                  <>{t.newNote} •{" "}</>
+                ) : (
+                  <>{t.lastEdited} · {formatNoteDate(editing.updatedAt, locale)} •{" "}</>
+                )}
+                {editing.type === "checklist" ? "Checklist" : "Text"} note
               </span>
               <button
                 type="button"
-                className={`pin-btn ${selected.pinned ? "active" : ""}`}
-                aria-label={selected.pinned ? t.unpinAria : t.pinAria}
+                className={`pin-btn ${editing.pinned ? "active" : ""}`}
+                aria-label={editing.pinned ? t.unpinAria : t.pinAria}
                 onClick={() =>
-                  void patchNote(selected.id, { pinned: !selected.pinned })
+                  drafting
+                    ? setDraftPinned(!draftPinned)
+                    : void patchNote(editing.id, { pinned: !editing.pinned })
                 }
               >
                 <Pin size={16} />
@@ -501,7 +682,7 @@ export default function NotebookApp({
                 className="pin-btn"
                 aria-label={t.closeAria}
                 title={t.closeAria}
-                onClick={() => doneEditing()}
+                onClick={() => closeEditor()}
               >
                 <X size={16} />
               </button>
@@ -516,28 +697,28 @@ export default function NotebookApp({
               aria-label={t.titleAria}
               onChange={(e) => {
                 setDraftTitle(e.target.value);
-                scheduleSave(selected.id, { title: e.target.value });
+                if (!drafting) scheduleSave(editing.id, { title: e.target.value });
               }}
             />
 
             <div className="type-toggle">
               <button
                 type="button"
-                className={selected.type === "text" ? "active" : ""}
+                className={editing.type === "text" ? "active" : ""}
                 onClick={() => void switchType("text")}
               >
                 <FileText size={15} /> {t.textNoteBtn}
               </button>
               <button
                 type="button"
-                className={selected.type === "checklist" ? "active" : ""}
+                className={editing.type === "checklist" ? "active" : ""}
                 onClick={() => void switchType("checklist")}
               >
                 <ListChecks size={15} /> Checklist
               </button>
             </div>
 
-            {selected.type === "text" ? (
+            {editing.type === "text" ? (
               <textarea
                 className="editor-body"
                 value={draftBody}
@@ -545,7 +726,7 @@ export default function NotebookApp({
                 aria-label={t.bodyAria}
                 onChange={(e) => {
                   setDraftBody(e.target.value);
-                  scheduleSave(selected.id, { body: e.target.value });
+                  if (!drafting) scheduleSave(editing.id, { body: e.target.value });
                 }}
               />
             ) : (
@@ -556,7 +737,7 @@ export default function NotebookApp({
                   gap: 8,
                 }}
               >
-                {selected.items.map((item) => (
+                {editing.items.map((item) => (
                   <div key={item.id} className="check-row">
                     <button
                       type="button"
@@ -621,9 +802,10 @@ export default function NotebookApp({
                 aria-label="Tags"
                 onChange={(e) => {
                   setDraftTags(e.target.value);
-                  scheduleSave(selected.id, {
-                    tags: cleanTags(e.target.value),
-                  });
+                  if (!drafting)
+                    scheduleSave(editing.id, {
+                      tags: cleanTags(e.target.value),
+                    });
                 }}
               />
               {cleanTags(draftTags).length > 0 && (
@@ -644,14 +826,16 @@ export default function NotebookApp({
                   <button
                     type="button"
                     key={c.id || "white"}
-                    className={`swatch ${selected.color === c.id ? "selected" : ""}`}
+                    className={`swatch ${editing.color === c.id ? "selected" : ""}`}
                     style={{ background: c.swatch }}
                     aria-label={`${t.colourAriaPrefix}${locale === "my" ? c.labelMy : c.label}`}
                     title={locale === "my" ? c.labelMy : c.label}
                     onClick={() =>
-                      void patchNote(selected.id, {
-                        color: c.id as NoteColor,
-                      })
+                      drafting
+                        ? setDraftColor(c.id as NoteColor)
+                        : void patchNote(editing.id, {
+                            color: c.id as NoteColor,
+                          })
                     }
                   />
                 ))}
@@ -662,7 +846,7 @@ export default function NotebookApp({
               <button
                 type="button"
                 className="btn-delete"
-                onClick={() => void deleteNote()}
+                onClick={() => (drafting ? cancelDraft() : void deleteNote())}
               >
                 <Trash2 size={15} /> {t.deleteBtn}
               </button>
@@ -815,7 +999,7 @@ export default function NotebookApp({
         type="button"
         className="fab"
         aria-label={t.fabAria}
-        onClick={() => void createNote()}
+        onClick={() => startDraft()}
       >
         <Plus size={24} />
       </button>

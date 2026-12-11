@@ -73,13 +73,67 @@ export async function getNote(
   );
 }
 
-export async function createNote(userId: string): Promise<Note> {
+export type CreateNoteInput = {
+  title?: string;
+  body?: string;
+  tags?: string[];
+  type?: NoteType;
+  color?: NoteColor;
+  pinned?: boolean;
+  items?: { text: string; done?: boolean }[];
+};
+
+// Creates the note row only when called — the client opens a blank
+// editor first and calls this on Done, so tapping "New note" no
+// longer creates an empty row in the database.
+export async function createNote(
+  userId: string,
+  input: CreateNoteInput = {},
+): Promise<Note> {
   assertDbConfigured();
+  const type = input.type === "checklist" ? "checklist" : "text";
   const rows = await db
     .insert(notes)
-    .values({ userId, title: "", type: "text", body: "", color: "", pinned: false, tags: [] })
+    .values({
+      userId,
+      title: (input.title ?? "").slice(0, 200),
+      type,
+      body: (input.body ?? "").slice(0, 50000),
+      color:
+        input.color !== undefined && isValidColor(input.color)
+          ? input.color
+          : "",
+      pinned: input.pinned ?? false,
+      tags: input.tags ? cleanTags(input.tags.join(",")) : [],
+    })
     .returning();
-  return toNote(rows[0], []);
+  const noteId = rows[0].id;
+  let items: ChecklistItem[] = [];
+  if (type === "checklist") {
+    const clean = (input.items ?? [])
+      .map((i) => ({ text: i.text.trim().slice(0, 200), done: !!i.done }))
+      .filter((i) => i.text.length > 0);
+    const toInsert =
+      clean.length > 0
+        ? clean.map((i, idx) => ({
+            noteId,
+            text: i.text,
+            done: i.done,
+            position: idx,
+          }))
+        : [{ noteId, text: "New task", done: false, position: 0 }];
+    const itemRows = await db
+      .insert(checklistItems)
+      .values(toInsert)
+      .returning();
+    items = itemRows.map((r) => ({
+      id: r.id,
+      text: r.text,
+      done: r.done,
+      position: r.position,
+    }));
+  }
+  return toNote(rows[0], items);
 }
 
 export type NotePatch = {
