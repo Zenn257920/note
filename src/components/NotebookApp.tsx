@@ -3,11 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BookOpen,
   Check,
   CheckSquare,
   FileText,
-  Image as ImageIcon,
   LayoutGrid,
   List,
   ListChecks,
@@ -27,7 +25,6 @@ import {
   NOTE_COLORS,
   cleanTags,
   formatNoteDate,
-  tagColor,
   type Note,
   type NoteColor,
 } from "@/lib/notes";
@@ -58,9 +55,9 @@ export default function NotebookApp({
   const router = useRouter();
   const { locale, t } = useLanguage();
   const [notes, setNotes] = useState<Note[]>(initialNotes);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initialNotes[0]?.id ?? null,
-  );
+  // Clean single-pane layout: start on the list; opening a note
+  // shows the editor instead of the list.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [nav, setNav] = useState<NavFilter>("all");
   const [activeTag, setActiveTag] = useState<string | null>(null);
@@ -80,24 +77,12 @@ export default function NotebookApp({
     }
   }, [focusTitle, selectedId]);
 
-  // --- derived data (demo rules) ---
-  const tagCounts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const n of notes) {
-      for (const t of n.tags) map.set(t, (map.get(t) ?? 0) + 1);
-    }
-    return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0]));
-  }, [notes]);
-
+  // --- derived data ---
   const counts = useMemo(
     () => ({
       all: notes.length,
       pinned: notes.filter((n) => n.pinned).length,
       checklist: notes.filter((n) => n.type === "checklist").length,
-      openTodos: notes.reduce(
-        (sum, n) => sum + n.items.filter((i) => !i.done).length,
-        0,
-      ),
     }),
     [notes],
   );
@@ -221,7 +206,7 @@ export default function NotebookApp({
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduleSave = useCallback(
     (id: string, patch: Partial<Note> & { tags?: string[] }) => {
-      // Update the list immediately (demo: edits show at once).
+      // Update the list immediately (edits show at once).
       setNotes((prev) =>
         prev.map((n) =>
           n.id === id
@@ -254,12 +239,10 @@ export default function NotebookApp({
 
   const selectNote = useCallback((id: string) => {
     setSelectedId(id);
-    if (window.innerWidth <= 1020) {
-      setTimeout(
-        () => editorRef.current?.scrollIntoView({ behavior: "smooth" }),
-        50,
-      );
-    }
+    setTimeout(
+      () => editorRef.current?.scrollIntoView({ behavior: "smooth" }),
+      50,
+    );
   }, []);
 
   const deleteNote = useCallback(async () => {
@@ -267,11 +250,8 @@ export default function NotebookApp({
     if (!window.confirm(t.deleteConfirm.replace("{title}", selected.title || t.untitled))) return;
     try {
       await api(`/api/notes/${selected.id}`, { method: "DELETE" });
-      setNotes((prev) => {
-        const rest = prev.filter((n) => n.id !== selected.id);
-        setSelectedId(rest[0]?.id ?? null);
-        return rest;
-      });
+      setNotes((prev) => prev.filter((n) => n.id !== selected.id));
+      setSelectedId(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : t.deleteFailed);
     }
@@ -428,7 +408,20 @@ export default function NotebookApp({
     }
   };
 
-  const heading = activeTag ? `#${activeTag}` : t.allNotes;
+  const filterChip = (key: NavFilter, label: string, count: number) => (
+    <button
+      type="button"
+      key={key}
+      className={`chip ${nav === key && !activeTag ? "active" : ""}`}
+      onClick={() => {
+        setNav(key);
+        setActiveTag(null);
+      }}
+    >
+      {label}
+      <span className="chip-count">{count}</span>
+    </button>
+  );
 
   return (
     <>
@@ -436,11 +429,7 @@ export default function NotebookApp({
         <div className="brand-mark">
           <NotebookPen size={22} />
         </div>
-        <div>
-          <div className="brand-title">Notebook</div>
-          <div className="brand-sub">{t.brandSub}</div>
-        </div>
-        <span className="domain-pill">notes.kaunghtetzanthar.com</span>
+        <div className="brand-title">Notebook</div>
         <label className="search-wrap">
           <Search size={16} color="var(--muted)" />
           <input
@@ -458,12 +447,13 @@ export default function NotebookApp({
           <Plus size={16} /> {t.newNote}
         </button>
         <button
-          className="btn-ghost"
+          className="icon-btn"
           onClick={() => void signOut()}
           type="button"
           title={userName}
+          aria-label={t.signOut}
         >
-          <LogOut size={15} /> {t.signOut}
+          <LogOut size={17} />
         </button>
         <LanguageSwitch />
       </header>
@@ -471,15 +461,15 @@ export default function NotebookApp({
       {dbError && (
         <div
           className="auth-error"
-          style={{ margin: "16px 20px 0", maxWidth: 1400 }}
+          style={{ margin: "16px 20px 0", maxWidth: 960 }}
         >
-{t.dbError}
+          {t.dbError}
         </div>
       )}
       {error && (
         <div
           className="auth-error"
-          style={{ margin: "16px 20px 0", maxWidth: 1400 }}
+          style={{ margin: "16px 20px 0", maxWidth: 960 }}
         >
           {t.saveFailedPrefix}
           {error}
@@ -487,445 +477,336 @@ export default function NotebookApp({
       )}
 
       <div className="shell">
-        <aside className="sidebar">
-          <p className="section-label">Library</p>
-          <nav>
-            <button
-              type="button"
-              className={`nav-row ${nav === "all" && !activeTag ? "active" : ""}`}
-              onClick={() => {
-                setNav("all");
-                setActiveTag(null);
-              }}
-            >
-              <BookOpen size={16} /> {t.all}
-              <span className="nav-count">{counts.all}</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-row ${nav === "pinned" ? "active" : ""}`}
-              onClick={() => {
-                setNav("pinned");
-                setActiveTag(null);
-              }}
-            >
-              <Pin size={16} /> Pinned
-              <span className="nav-count">{counts.pinned}</span>
-            </button>
-            <button
-              type="button"
-              className={`nav-row ${nav === "checklist" ? "active" : ""}`}
-              onClick={() => {
-                setNav("checklist");
-                setActiveTag(null);
-              }}
-            >
-              <ListChecks size={16} /> Checklist
-              <span className="nav-count">{counts.checklist}</span>
-            </button>
-          </nav>
-
-          <p className="section-label" style={{ marginTop: 22 }}>
-            {t.tagsLabel}
-          </p>
-          <div className="tag-list">
-            <button
-              type="button"
-              className={`tag-row ${!activeTag ? "active" : ""}`}
-              onClick={() => setActiveTag(null)}
-            >
-              {t.allTags}
-              <span className="tag-count">{notes.length}</span>
-            </button>
-            {tagCounts.map(([tag, count]) => (
+        {selected ? (
+          <section className="editor-pane" ref={editorRef}>
+            <div className="editor-meta">
+              <span>
+                {t.lastEdited} · {formatNoteDate(selected.updatedAt, locale)} •{" "}
+                {selected.type === "checklist" ? "Checklist" : "Text"} note
+              </span>
               <button
                 type="button"
-                key={tag}
-                className={`tag-row ${activeTag === tag ? "active" : ""}`}
+                className={`pin-btn ${selected.pinned ? "active" : ""}`}
+                aria-label={selected.pinned ? t.unpinAria : t.pinAria}
                 onClick={() =>
-                  setActiveTag(activeTag === tag ? null : tag)
+                  void patchNote(selected.id, { pinned: !selected.pinned })
                 }
               >
-                <span
-                  className="tag-dot"
-                  style={{ background: tagColor(tag) }}
-                />
-                #{tag}
-                <span className="tag-count">{count}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="explainer-card">
-            <strong>Notebook V1</strong>
-            {t.explainer}
-          </div>
-        </aside>
-
-        <section className="list-pane">
-          <div className="list-head-row">
-            <div>
-              <h1 className="list-heading">
-                {heading}
-                <span className="hand-note">{t.handNote}</span>
-              </h1>
-              <p className="list-sub">
-                {t.foundText.replace("{count}", String(filtered.length))}
-                {saving ? t.savingSuffix : ""}
-                {partialResults ? ` · ${t.partialHint}` : ""}
-              </p>
-            </div>
-            <div className="segmented" role="group" aria-label="View">
-              <button
-                type="button"
-                className={view === "grid" ? "active" : ""}
-                onClick={() => setView("grid")}
-              >
-                <LayoutGrid size={14} /> Grid
+                <Pin size={16} />
               </button>
               <button
                 type="button"
-                className={view === "list" ? "active" : ""}
-                onClick={() => setView("list")}
+                className="pin-btn"
+                aria-label={t.closeAria}
+                title={t.closeAria}
+                onClick={() => doneEditing()}
               >
-                <List size={14} /> List
+                <X size={16} />
               </button>
             </div>
-          </div>
 
-          {/* Creatiie teal + lime marquee — decorative, sits above the
-              notes grid and never blocks the editor. Duplicated text
-              makes the loop seamless. */}
-          <div className="marquee-band" aria-hidden="true">
-            <div className="marquee-track">
-              <span>{t.marqueeText}</span>
-              <span>{t.marqueeText}</span>
-            </div>
-          </div>
+            <textarea
+              ref={titleRef}
+              className="editor-title"
+              rows={1}
+              value={draftTitle}
+              placeholder={t.titlePlaceholder}
+              aria-label={t.titleAria}
+              onChange={(e) => {
+                setDraftTitle(e.target.value);
+                scheduleSave(selected.id, { title: e.target.value });
+              }}
+            />
 
-          {filtered.length === 0 ? (
-            <div className="empty-state">
-              <strong>{t.emptyTitle}</strong>
-              {t.emptyBody}
+            <div className="type-toggle">
+              <button
+                type="button"
+                className={selected.type === "text" ? "active" : ""}
+                onClick={() => void switchType("text")}
+              >
+                <FileText size={15} /> {t.textNoteBtn}
+              </button>
+              <button
+                type="button"
+                className={selected.type === "checklist" ? "active" : ""}
+                onClick={() => void switchType("checklist")}
+              >
+                <ListChecks size={15} /> Checklist
+              </button>
             </div>
-          ) : (
-            <div className={`notes-grid ${view === "list" ? "list-mode" : ""}`}>
-              {filtered.map((note) => {
-                const doneCount = note.items.filter((i) => i.done).length;
-                return (
+
+            {selected.type === "text" ? (
+              <textarea
+                className="editor-body"
+                value={draftBody}
+                placeholder={t.bodyPlaceholder}
+                aria-label={t.bodyAria}
+                onChange={(e) => {
+                  setDraftBody(e.target.value);
+                  scheduleSave(selected.id, { body: e.target.value });
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 8,
+                }}
+              >
+                {selected.items.map((item) => (
+                  <div key={item.id} className="check-row">
+                    <button
+                      type="button"
+                      className={`check-toggle ${item.done ? "done" : ""}`}
+                      aria-label={item.done ? t.markNotDoneAria : t.markDoneAria}
+                      onClick={() =>
+                        void toggleChecklistItem(item.id, !item.done)
+                      }
+                    >
+                      {item.done && <Check size={15} />}
+                    </button>
+                    <input
+                      type="text"
+                      className={item.done ? "done" : ""}
+                      value={item.text}
+                      aria-label="Checklist item"
+                      onChange={(e) =>
+                        renameChecklistItem(item.id, e.target.value)
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="check-delete"
+                      aria-label={t.deleteItemAria}
+                      onClick={() => void deleteChecklistItem(item.id)}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                ))}
+                <div className="check-add-row">
+                  <input
+                    value={newItemText}
+                    placeholder={t.newItemPlaceholder}
+                    aria-label={t.newItemAria}
+                    onChange={(e) => setNewItemText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void addChecklistItem();
+                      }
+                    }}
+                  />
                   <button
                     type="button"
-                    key={note.id}
-                    className={`note-card ${selectedId === note.id ? "selected" : ""}`}
-                    style={{ background: COLOR_TINTS[note.color] }}
-                    onClick={() => selectNote(note.id)}
+                    className="btn-add-item"
+                    onClick={() => void addChecklistItem()}
                   >
-                    <span className="card-type">
+                    {t.addItem}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <p className="field-label">{t.tagsFieldLabel}</p>
+              <input
+                className="tag-input"
+                style={{ marginTop: 8 }}
+                value={draftTags}
+                placeholder={t.tagsPlaceholder}
+                aria-label="Tags"
+                onChange={(e) => {
+                  setDraftTags(e.target.value);
+                  scheduleSave(selected.id, {
+                    tags: cleanTags(e.target.value),
+                  });
+                }}
+              />
+              {cleanTags(draftTags).length > 0 && (
+                <div className="tag-preview">
+                  {cleanTags(draftTags).map((tag) => (
+                    <span key={tag} className="tag-chip">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <p className="field-label">{t.colourLabel}</p>
+              <div className="swatch-row" style={{ marginTop: 8 }}>
+                {NOTE_COLORS.map((c) => (
+                  <button
+                    type="button"
+                    key={c.id || "white"}
+                    className={`swatch ${selected.color === c.id ? "selected" : ""}`}
+                    style={{ background: c.swatch }}
+                    aria-label={`${t.colourAriaPrefix}${locale === "my" ? c.labelMy : c.label}`}
+                    title={locale === "my" ? c.labelMy : c.label}
+                    onClick={() =>
+                      void patchNote(selected.id, {
+                        color: c.id as NoteColor,
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="editor-footer">
+              <button
+                type="button"
+                className="btn-delete"
+                onClick={() => void deleteNote()}
+              >
+                <Trash2 size={15} /> {t.deleteBtn}
+              </button>
+              <button
+                type="button"
+                className="btn-done"
+                onClick={() => doneEditing()}
+              >
+                <Check size={15} /> {t.doneBtn}
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section className="list-pane">
+            <div className="filter-row">
+              {filterChip("all", t.all, counts.all)}
+              {filterChip("pinned", "Pinned", counts.pinned)}
+              {filterChip("checklist", "Checklist", counts.checklist)}
+              {activeTag && (
+                <button
+                  type="button"
+                  className="chip active-tag"
+                  onClick={() => setActiveTag(null)}
+                  aria-label={`${t.allTags}: #${activeTag}`}
+                >
+                  #{activeTag} <X size={14} />
+                </button>
+              )}
+              <div
+                className="segmented view-toggle"
+                role="group"
+                aria-label="View"
+              >
+                <button
+                  type="button"
+                  className={view === "grid" ? "active" : ""}
+                  onClick={() => setView("grid")}
+                >
+                  <LayoutGrid size={14} /> Grid
+                </button>
+                <button
+                  type="button"
+                  className={view === "list" ? "active" : ""}
+                  onClick={() => setView("list")}
+                >
+                  <List size={14} /> List
+                </button>
+              </div>
+            </div>
+
+            <p className="list-sub">
+              {t.foundText.replace("{count}", String(filtered.length))}
+              {saving ? t.savingSuffix : ""}
+              {partialResults ? ` · ${t.partialHint}` : ""}
+            </p>
+
+            {filtered.length === 0 ? (
+              <div className="empty-state">
+                <strong>{t.emptyTitle}</strong>
+                {t.emptyBody}
+              </div>
+            ) : (
+              <div className={`notes-grid ${view === "list" ? "list-mode" : ""}`}>
+                {filtered.map((note) => {
+                  const doneCount = note.items.filter((i) => i.done).length;
+                  return (
+                    <button
+                      type="button"
+                      key={note.id}
+                      className={`note-card ${selectedId === note.id ? "selected" : ""}`}
+                      style={{ background: COLOR_TINTS[note.color] }}
+                      onClick={() => selectNote(note.id)}
+                    >
+                      <span className="card-title">
+                        {note.title || t.untitled}
+                        {note.pinned && (
+                          <Pin size={15} className="card-pin" />
+                        )}
+                      </span>
                       {note.type === "checklist" ? (
                         <>
-                          <CheckSquare size={14} /> Checklist
+                          <span className="check-preview">
+                            {note.items.slice(0, 4).map((item) => (
+                              <span
+                                key={item.id}
+                                className={`check-preview-row ${item.done ? "done" : ""}`}
+                              >
+                                <span
+                                  className={`check-box ${item.done ? "done" : ""}`}
+                                >
+                                  {item.done && <Check size={12} />}
+                                </span>
+                                {item.text}
+                              </span>
+                            ))}
+                          </span>
+                          <span className="progress-track">
+                            <span
+                              className="progress-fill"
+                              style={{
+                                width: `${
+                                  note.items.length
+                                    ? (doneCount / note.items.length) * 100
+                                    : 0
+                                }%`,
+                              }}
+                            />
+                          </span>
+                          <span className="progress-label">
+                            {t.progressDone
+                              .replace("{done}", String(doneCount))
+                              .replace("{total}", String(note.items.length))}
+                          </span>
                         </>
                       ) : (
-                        <>
-                          <FileText size={14} /> Note
-                        </>
-                      )}
-                      {note.pinned && (
-                        <span className="pinned-pill">
-                          <Pin size={11} /> Pinned
+                        <span className="card-excerpt">
+                          {note.body || "…"}
                         </span>
                       )}
-                    </span>
-                    <span className="card-title">
-                      {note.title || t.untitled}
-                    </span>
-                    {note.type === "checklist" ? (
-                      <>
-                        <span className="check-preview">
-                          {note.items.slice(0, 4).map((item) => (
+                      {note.tags.length > 0 && (
+                        <span className="card-tags">
+                          {note.tags.map((tag) => (
                             <span
-                              key={item.id}
-                              className={`check-preview-row ${item.done ? "done" : ""}`}
+                              key={tag}
+                              className="tag-chip tag-chip-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveTag(tag);
+                                setNav("all");
+                              }}
                             >
-                              <span
-                                className={`check-box ${item.done ? "done" : ""}`}
-                              >
-                                {item.done && <Check size={12} />}
-                              </span>
-                              {item.text}
+                              #{tag}
                             </span>
                           ))}
                         </span>
-                        <span className="progress-track">
-                          <span
-                            className="progress-fill"
-                            style={{
-                              width: `${
-                                note.items.length
-                                  ? (doneCount / note.items.length) * 100
-                                  : 0
-                              }%`,
-                            }}
-                          />
-                        </span>
-                        <span className="progress-label">
-                          {t.progressDone
-                            .replace("{done}", String(doneCount))
-                            .replace("{total}", String(note.items.length))}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="card-excerpt">
-                        {note.body || "…"}
+                      )}
+                      <span className="card-date">
+                        {formatNoteDate(note.updatedAt, locale)}
                       </span>
-                    )}
-                    {note.tags.length > 0 && (
-                      <span className="card-tags">
-                        {note.tags.map((t) => (
-                          <span key={t} className="tag-chip">
-                            #{t}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                    <span className="card-date">
-                      {formatNoteDate(note.updatedAt, locale)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Live stats band — bottom of the notes view. */}
-          <div className="stats-band" aria-label="Note stats">
-            <div className="stat-item">
-              <div className="stat-num">{counts.all}</div>
-              <div className="stat-label">{t.statsNotes}</div>
-            </div>
-            <div className="stat-item">
-              <div className="stat-num">{counts.pinned}</div>
-              <div className="stat-label">{t.statsPinned}</div>
-            </div>
-            <div className="stat-item">
-              <div className="stat-num lime">{counts.openTodos}</div>
-              <div className="stat-label">{t.statsTodos}</div>
-            </div>
-          </div>
-        </section>
-
-        <section className="editor-pane" ref={editorRef}>
-          {selected ? (
-            <>
-              <div className="editor-meta">
-                <span>
-                  {t.lastEdited} · {formatNoteDate(selected.updatedAt, locale)} •{" "}
-                  {selected.type === "checklist" ? "Checklist" : "Text"} note
-                </span>
-                <button
-                  type="button"
-                  className={`pin-btn ${selected.pinned ? "active" : ""}`}
-                  aria-label={selected.pinned ? t.unpinAria : t.pinAria}
-                  onClick={() =>
-                    void patchNote(selected.id, { pinned: !selected.pinned })
-                  }
-                >
-                  <Pin size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="pin-btn"
-                  aria-label={t.closeAria}
-                  title={t.closeAria}
-                  onClick={() => doneEditing()}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <textarea
-                ref={titleRef}
-                className="editor-title"
-                rows={1}
-                value={draftTitle}
-                placeholder={t.titlePlaceholder}
-                aria-label={t.titleAria}
-                onChange={(e) => {
-                  setDraftTitle(e.target.value);
-                  scheduleSave(selected.id, { title: e.target.value });
-                }}
-              />
-
-              <div className="type-toggle">
-                <button
-                  type="button"
-                  className={selected.type === "text" ? "active" : ""}
-                  onClick={() => void switchType("text")}
-                >
-                  <FileText size={15} /> {t.textNoteBtn}
-                </button>
-                <button
-                  type="button"
-                  className={selected.type === "checklist" ? "active" : ""}
-                  onClick={() => void switchType("checklist")}
-                >
-                  <ListChecks size={15} /> Checklist
-                </button>
-              </div>
-
-              {selected.type === "text" ? (
-                <textarea
-                  className="editor-body"
-                  value={draftBody}
-                  placeholder={t.bodyPlaceholder}
-                  aria-label={t.bodyAria}
-                  onChange={(e) => {
-                    setDraftBody(e.target.value);
-                    scheduleSave(selected.id, { body: e.target.value });
-                  }}
-                />
-              ) : (
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 8,
-                  }}
-                >
-                  {selected.items.map((item) => (
-                    <div key={item.id} className="check-row">
-                      <button
-                        type="button"
-                        className={`check-toggle ${item.done ? "done" : ""}`}
-                        aria-label={item.done ? t.markNotDoneAria : t.markDoneAria}
-                        onClick={() =>
-                          void toggleChecklistItem(item.id, !item.done)
-                        }
-                      >
-                        {item.done && <Check size={15} />}
-                      </button>
-                      <input
-                        type="text"
-                        className={item.done ? "done" : ""}
-                        value={item.text}
-                        aria-label="Checklist item"
-                        onChange={(e) =>
-                          renameChecklistItem(item.id, e.target.value)
-                        }
-                      />
-                      <button
-                        type="button"
-                        className="check-delete"
-                        aria-label={t.deleteItemAria}
-                        onClick={() => void deleteChecklistItem(item.id)}
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
-                  ))}
-                  <div className="check-add-row">
-                    <input
-                      value={newItemText}
-                      placeholder={t.newItemPlaceholder}
-                      aria-label={t.newItemAria}
-                      onChange={(e) => setNewItemText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          void addChecklistItem();
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn-add-item"
-                      onClick={() => void addChecklistItem()}
-                    >
-                      {t.addItem}
                     </button>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <p className="field-label">{t.tagsFieldLabel}</p>
-                <input
-                  className="tag-input"
-                  style={{ marginTop: 8 }}
-                  value={draftTags}
-                  placeholder={t.tagsPlaceholder}
-                  aria-label="Tags"
-                  onChange={(e) => {
-                    setDraftTags(e.target.value);
-                    scheduleSave(selected.id, {
-                      tags: cleanTags(e.target.value),
-                    });
-                  }}
-                />
-                {cleanTags(draftTags).length > 0 && (
-                  <div className="tag-preview">
-                    {cleanTags(draftTags).map((t) => (
-                      <span key={t} className="tag-chip">
-                        #{t}
-                      </span>
-                    ))}
-                  </div>
-                )}
+                  );
+                })}
               </div>
-
-              <div>
-                <p className="field-label">{t.colourLabel}</p>
-                <div className="swatch-row" style={{ marginTop: 8 }}>
-                  {NOTE_COLORS.map((c) => (
-                    <button
-                      type="button"
-                      key={c.id || "white"}
-                      className={`swatch ${selected.color === c.id ? "selected" : ""}`}
-                      style={{ background: c.swatch }}
-                      aria-label={`${t.colourAriaPrefix}${locale === "my" ? c.labelMy : c.label}`}
-                      title={locale === "my" ? c.labelMy : c.label}
-                      onClick={() =>
-                        void patchNote(selected.id, {
-                          color: c.id as NoteColor,
-                        })
-                      }
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div className="phase2-box">
-                <ImageIcon
-                  size={16}
-                  style={{ verticalAlign: "-3px", marginRight: 6 }}
-                />
-                {t.phase2}
-              </div>
-
-              <div className="editor-footer">
-                <button
-                  type="button"
-                  className="btn-delete"
-                  onClick={() => void deleteNote()}
-                >
-                  <Trash2 size={15} /> {t.deleteBtn}
-                </button>
-                <button
-                  type="button"
-                  className="btn-done"
-                  onClick={() => doneEditing()}
-                >
-                  <Check size={15} /> {t.doneBtn}
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="empty-state">
-              <strong>{t.noNoteTitle}</strong>
-              {t.noNoteBody}
-            </div>
-          )}
-        </section>
+            )}
+          </section>
+        )}
       </div>
 
       <button
