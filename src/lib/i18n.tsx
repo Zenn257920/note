@@ -68,7 +68,7 @@ const en = {
   newNote: "New note",
   signOut: "Sign out",
   dbError:
-    "DATABASE_URL is not connected yet — notes can't be saved yet. Follow the Setup steps in README.md: create a Neon project and add DATABASE_URL.",
+    "Couldn't load your notes — the server hit an error. Reload the page; if it stays, the database needs a check.",
   saveFailedPrefix: "Couldn't save: ",
   saveFailed: "save failed",
   createFailed: "create failed",
@@ -176,7 +176,7 @@ const my: Strings = {
   newNote: "အသစ်ရေး",
   signOut: "ထွက်ရန်",
   dbError:
-    "DATABASE_URL မချိတ်ရသေးပါ — မှတ်စု သိမ်းလို့မရသေးဘူး။ README.md က Setup အဆင့်အတိုင်း Neon project လုပ်ပြီး DATABASE_URL ထည့်ပါ။",
+    "မှတ်စုတွေ ဖတ်လို့မရဘူး — server မှာ error တက်နေတယ်။ Page ကို ပြန်ဖွင့်ကြည့်ပါ၊ မရသေးရင် database ကို စစ်ရမယ်။",
   saveFailedPrefix: "သိမ်းလို့မရဘူး: ",
   saveFailed: "သိမ်းလို့မရဘူး",
   createFailed: "ဖန်တီးလို့မရဘူး",

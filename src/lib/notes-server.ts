@@ -1,6 +1,6 @@
 // Server-side note queries. Every function is scoped by userId —
 // a user can only ever see their own notes.
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { assertDbConfigured, db } from "@/db";
 import { checklistItems, notes, type NoteColor, type NoteType } from "@/db/schema";
@@ -33,24 +33,20 @@ export async function listNotes(userId: string): Promise<Note[]> {
     .orderBy(desc(notes.pinned), desc(notes.updatedAt));
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  // Items for all notes in a single query.
-  const allItems = (await db.execute(
-    sql`SELECT * FROM checklist_items WHERE note_id IN (${sql.join(
-      ids.map((id) => sql`${id}::uuid`),
-      sql`, `,
-    )}) ORDER BY position ASC, created_at ASC`,
-  )) as unknown as {
-    id: string;
-    note_id: string;
-    text: string;
-    done: boolean;
-    position: number;
-  }[];
+  // Items for all notes in a single query. (Do NOT use db.execute()
+  // here: with the Neon HTTP driver it returns a { rows } object,
+  // not an array — iterating it threw "TypeError: not iterable"
+  // on the live site as soon as the first note existed.)
+  const itemRows = await db
+    .select()
+    .from(checklistItems)
+    .where(inArray(checklistItems.noteId, ids))
+    .orderBy(asc(checklistItems.position), asc(checklistItems.createdAt));
   const byNote = new Map<string, ChecklistItem[]>();
-  for (const it of allItems) {
-    const list = byNote.get(it.note_id) ?? [];
+  for (const it of itemRows) {
+    const list = byNote.get(it.noteId) ?? [];
     list.push({ id: it.id, text: it.text, done: it.done, position: it.position });
-    byNote.set(it.note_id, list);
+    byNote.set(it.noteId, list);
   }
   return rows.map((r) => toNote(r, byNote.get(r.id) ?? []));
 }
