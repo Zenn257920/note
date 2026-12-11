@@ -20,6 +20,7 @@ import {
 
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
+import { ThemeToggle } from "@/lib/theme";
 import {
   COLOR_TINTS,
   NOTE_COLORS,
@@ -455,6 +456,7 @@ export default function NotebookApp({
         >
           <LogOut size={17} />
         </button>
+        <ThemeToggle />
         <LanguageSwitch />
       </header>
 

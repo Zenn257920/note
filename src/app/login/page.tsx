@@ -7,6 +7,7 @@ import { NotebookPen } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
+import { ThemeToggle } from "@/lib/theme";
 
 function LoginForm() {
   const router = useRouter();
@@ -49,7 +50,10 @@ function LoginForm() {
           <div className="brand-mark">
             <NotebookPen size={22} />
           </div>
-          <LanguageSwitch />
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <ThemeToggle />
+            <LanguageSwitch />
+          </div>
         </div>
         <h1>{t.signInTitle}</h1>
         <p>Notebook — notes.kaunghtetzanthar.com</p>

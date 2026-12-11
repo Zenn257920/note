@@ -7,6 +7,7 @@ import { NotebookPen } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
+import { ThemeToggle } from "@/lib/theme";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -51,7 +52,10 @@ export default function RegisterPage() {
           <div className="brand-mark">
             <NotebookPen size={22} />
           </div>
-          <LanguageSwitch />
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <ThemeToggle />
+            <LanguageSwitch />
+          </div>
         </div>
         <h1>{t.registerTitle}</h1>
         <p>{t.registerSubtitle}</p>

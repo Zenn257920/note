@@ -8,6 +8,7 @@ import "@fontsource-variable/caveat";
 import "@fontsource-variable/noto-sans-myanmar";
 
 import { LanguageProvider } from "@/lib/i18n";
+import { ThemeProvider } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,15 +35,17 @@ export default function RootLayout({
             '"Caveat Variable", "Noto Sans Myanmar Variable", cursive',
         }}
       >
-        {/* Apply a saved Myanmar choice before hydration so the
-            first paint is already in the right language. Default
-            is English when nothing is saved. */}
+        {/* Apply saved language + theme before hydration so the
+            first paint is already in the right language and theme.
+            Theme default is the system preference on first visit. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var l=localStorage.getItem('notebook-lang');if(l==='my'){document.documentElement.lang='my';}}catch(e){}`,
+            __html: `try{var l=localStorage.getItem('notebook-lang');if(l==='my'){document.documentElement.lang='my';}var th=localStorage.getItem('notebook-theme');if(th!=='light'&&th!=='dark'){th=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.dataset.theme=th;}catch(e){}`,
           }}
         />
-        <LanguageProvider>{children}</LanguageProvider>
+        <LanguageProvider>
+          <ThemeProvider>{children}</ThemeProvider>
+        </LanguageProvider>
       </body>
     </html>
   );
