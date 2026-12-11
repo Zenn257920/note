@@ -296,23 +296,48 @@ export default function NotebookApp({
     setNewItemText("");
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Done: flush any pending autosave, then CLOSE the editor (deselect
-  // the note) and scroll back to the list. Previously Done only
-  // scrolled to the top and left the form open.
+  // Done / Close: flush any pending autosave, then CLOSE the editor
+  // (deselect the note) and scroll back to the list. An empty note
+  // (nothing typed at all) is discarded instead of left behind as an
+  // "Untitled" card — otherwise closing feels like it did nothing.
   const doneEditing = useCallback(() => {
     if (!selected) return;
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
-      void patchNote(selected.id, {
-        title: draftTitle,
-        body: draftBody,
-        tags: cleanTags(draftTags),
-      });
     }
+    const empty =
+      !draftTitle.trim() &&
+      !draftBody.trim() &&
+      cleanTags(draftTags).length === 0 &&
+      selected.items.length === 0;
+    const id = selected.id;
     setSelectedId(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    if (empty) {
+      void api(`/api/notes/${id}`, { method: "DELETE" })
+        .catch(() => {})
+        .finally(() =>
+          setNotes((prev) => prev.filter((n) => n.id !== id)),
+        );
+      return;
+    }
+    void patchNote(id, {
+      title: draftTitle,
+      body: draftBody,
+      tags: cleanTags(draftTags),
+    });
   }, [selected, draftTitle, draftBody, draftTags, patchNote]);
+
+  // Escape closes the editor too.
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") doneEditing();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, doneEditing]);
 
   const toggleChecklistItem = async (itemId: string, done: boolean) => {
     if (!selected) return;
@@ -706,6 +731,15 @@ export default function NotebookApp({
                   }
                 >
                   <Pin size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="pin-btn"
+                  aria-label={t.closeAria}
+                  title={t.closeAria}
+                  onClick={() => doneEditing()}
+                >
+                  <X size={16} />
                 </button>
               </div>
 
