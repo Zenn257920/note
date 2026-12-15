@@ -43,15 +43,32 @@ export const NOTE_COLORS: {
   { id: "lime", label: "Lime", labelMy: "စိမ်းနု", swatch: "#C4E727" },
 ];
 
-// Card background tint per colour (light theme).
+// Card background tint per colour (light theme). Applied via
+// [data-color] rules in globals.css (mirrored there), not inline
+// styles, so dark mode can swap tints. "" = default/white note.
 export const COLOR_TINTS: Record<NoteColor, string> = {
-  "": "var(--surface)",
+  "": "#fffefa",
   yellow: "#FFF8D6",
   mint: "#E6F4EA",
   lav: "#ECE9FF",
   peach: "#FFEFE6",
   sky: "#E6F0FF",
   lime: "#F2F9D8",
+};
+
+// Dark-theme card tints: deep muted versions of each colour, paired
+// with light text (#f5f3ea title / #cfcdc0 muted) in globals.css.
+// Contrast vs title text is ≥ 9.6:1 and vs muted ≥ 6.7:1 for every
+// colour (the old always-light pastels + forced dark ink made the
+// default-colour card dark-on-dark and unreadable in dark mode).
+export const COLOR_TINTS_DARK: Record<NoteColor, string> = {
+  "": "#262622",
+  yellow: "#453a10",
+  mint: "#1e3a2a",
+  lav: "#332e52",
+  peach: "#4a2c1c",
+  sky: "#24344d",
+  lime: "#37420f",
 };
 
 // Tag dot colours from the demo.

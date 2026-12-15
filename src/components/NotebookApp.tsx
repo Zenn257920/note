@@ -11,6 +11,7 @@ import {
   ListChecks,
   LogOut,
   NotebookPen,
+  Pencil,
   Pin,
   Plus,
   Search,
@@ -22,7 +23,6 @@ import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
 import {
-  COLOR_TINTS,
   NOTE_COLORS,
   cleanTags,
   formatNoteDate,
@@ -57,8 +57,10 @@ export default function NotebookApp({
   const { locale, t } = useLanguage();
   const [notes, setNotes] = useState<Note[]>(initialNotes);
   // Clean single-pane layout: start on the list; opening a note
-  // shows the editor instead of the list.
+  // shows its DETAIL (read) view first — the edit form only opens
+  // from the Edit button. Drafts (new notes) go straight to editor.
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mode, setMode] = useState<"detail" | "edit">("detail");
   // Draft mode: "New note" opens a blank editor WITHOUT creating a
   // database row. The note is only created when Done is pressed.
   // selected stays null while drafting; these hold the draft.
@@ -84,7 +86,7 @@ export default function NotebookApp({
       titleRef.current.focus();
       setFocusTitle(false);
     }
-  }, [focusTitle, selectedId]);
+  }, [focusTitle, selectedId, mode]);
 
   // --- derived data ---
   const counts = useMemo(
@@ -264,13 +266,22 @@ export default function NotebookApp({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
+  // Clicking a note opens the detail (read) view, not the editor.
   const selectNote = useCallback((id: string) => {
     setSelectedId(id);
+    setMode("detail");
     setDrafting(false);
     setTimeout(
       () => editorRef.current?.scrollIntoView({ behavior: "smooth" }),
       50,
     );
+  }, []);
+
+  // Close the detail view and go back to the list.
+  const closeDetail = useCallback(() => {
+    setSelectedId(null);
+    setMode("detail");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   const deleteNote = useCallback(async () => {
@@ -280,6 +291,7 @@ export default function NotebookApp({
       await api(`/api/notes/${selected.id}`, { method: "DELETE" });
       setNotes((prev) => prev.filter((n) => n.id !== selected.id));
       setSelectedId(null);
+      setMode("detail");
       setDrafting(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : t.deleteFailed);
@@ -305,12 +317,12 @@ export default function NotebookApp({
     setNewItemText("");
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Close: flush any pending autosave, then CLOSE the editor
-  // (deselect the note) and scroll back to the list. An empty note
-  // (nothing typed at all) is discarded instead of left behind as an
-  // "Untitled" card — otherwise closing feels like it did nothing.
-  // Used by the X button and Escape. While drafting there is no row
-  // yet, so closing just throws the draft away.
+  // Close the editor: flush any pending autosave, then return to
+  // the note's DETAIL view (updated). An empty note (nothing typed
+  // at all) is discarded instead of left behind as an "Untitled"
+  // card, and closing goes back to the list. Used by the X button,
+  // Escape and Done while editing an existing note. While drafting
+  // there is no row yet, so closing just throws the draft away.
   const closeEditor = useCallback(() => {
     if (drafting) {
       cancelDraft();
@@ -327,10 +339,11 @@ export default function NotebookApp({
       cleanTags(draftTags).length === 0 &&
       selected.items.length === 0;
     const id = selected.id;
-    setSelectedId(null);
     setDrafting(false);
-    window.scrollTo({ top: 0, behavior: "smooth" });
     if (empty) {
+      setSelectedId(null);
+      setMode("detail");
+      window.scrollTo({ top: 0, behavior: "smooth" });
       void api(`/api/notes/${id}`, { method: "DELETE" })
         .catch(() => {})
         .finally(() =>
@@ -338,6 +351,21 @@ export default function NotebookApp({
         );
       return;
     }
+    // Optimistic update so the detail view shows the edits at once.
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === id
+          ? {
+              ...n,
+              title: draftTitle,
+              body: draftBody,
+              tags: cleanTags(draftTags),
+              updatedAt: new Date().toISOString(),
+            }
+          : n,
+      ),
+    );
+    setMode("detail");
     void patchNote(id, {
       title: draftTitle,
       body: draftBody,
@@ -411,15 +439,17 @@ export default function NotebookApp({
     t,
   ]);
 
-  // Escape closes the editor too.
+  // Escape: editor → detail view, detail view → list, draft → discard.
   useEffect(() => {
     if (!selected && !drafting) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeEditor();
+      if (e.key !== "Escape") return;
+      if (drafting || mode === "edit") closeEditor();
+      else closeDetail();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, drafting, closeEditor]);
+  }, [selected, drafting, mode, closeEditor, closeDetail]);
 
   const toggleChecklistItem = async (itemId: string, done: boolean) => {
     if (drafting) {
@@ -654,7 +684,7 @@ export default function NotebookApp({
       )}
 
       <div className="shell">
-        {editing ? (
+        {editing && (drafting || mode === "edit") ? (
           <section className="editor-pane" ref={editorRef}>
             <div className="editor-meta">
               <span>
@@ -859,6 +889,114 @@ export default function NotebookApp({
               </button>
             </div>
           </section>
+        ) : selected ? (
+          <section
+            className="detail-pane"
+            data-color={selected.color}
+            ref={editorRef}
+          >
+            <div className="editor-meta">
+              <span>
+                {t.lastEdited} · {formatNoteDate(selected.updatedAt, locale)} •{" "}
+                {selected.type === "checklist" ? "Checklist" : "Text"} note
+              </span>
+              <button
+                type="button"
+                className={`pin-btn ${selected.pinned ? "active" : ""}`}
+                aria-label={selected.pinned ? t.unpinAria : t.pinAria}
+                onClick={() =>
+                  void patchNote(selected.id, { pinned: !selected.pinned })
+                }
+              >
+                <Pin size={16} />
+              </button>
+              <button
+                type="button"
+                className="pin-btn"
+                aria-label={t.closeNoteAria}
+                title={t.closeNoteAria}
+                onClick={() => closeDetail()}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <h1 className="detail-title">{selected.title || t.untitled}</h1>
+
+            {selected.type === "checklist" ? (
+              <>
+                <div className="detail-checks">
+                  {selected.items.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className={`detail-check-row ${item.done ? "done" : ""}`}
+                      aria-label={
+                        item.done ? t.markNotDoneAria : t.markDoneAria
+                      }
+                      onClick={() =>
+                        void toggleChecklistItem(item.id, !item.done)
+                      }
+                    >
+                      <span className={`check-box ${item.done ? "done" : ""}`}>
+                        {item.done && <Check size={13} />}
+                      </span>
+                      <span className="detail-check-text">{item.text}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="progress-label" style={{ color: "var(--card-muted)" }}>
+                  {t.progressDone
+                    .replace(
+                      "{done}",
+                      String(selected.items.filter((i) => i.done).length),
+                    )
+                    .replace("{total}", String(selected.items.length))}
+                </span>
+              </>
+            ) : (
+              <p className="detail-body">{selected.body || "…"}</p>
+            )}
+
+            {selected.tags.length > 0 && (
+              <div className="detail-tags">
+                {selected.tags.map((tag) => (
+                  <button
+                    type="button"
+                    key={tag}
+                    className="tag-chip tag-chip-btn"
+                    onClick={() => {
+                      setActiveTag(tag);
+                      setNav("all");
+                      closeDetail();
+                    }}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="detail-footer">
+              <button
+                type="button"
+                className="btn-delete"
+                onClick={() => void deleteNote()}
+              >
+                <Trash2 size={15} /> {t.deleteBtn}
+              </button>
+              <button
+                type="button"
+                className="btn-edit"
+                onClick={() => {
+                  setMode("edit");
+                  setFocusTitle(true);
+                }}
+              >
+                <Pencil size={15} /> {t.editBtn}
+              </button>
+            </div>
+          </section>
         ) : (
           <section className="list-pane">
             <div className="filter-row">
@@ -917,7 +1055,7 @@ export default function NotebookApp({
                       type="button"
                       key={note.id}
                       className={`note-card ${selectedId === note.id ? "selected" : ""}`}
-                      style={{ background: COLOR_TINTS[note.color] }}
+                      data-color={note.color}
                       onClick={() => selectNote(note.id)}
                     >
                       <span className="card-title">

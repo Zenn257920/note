@@ -814,14 +814,73 @@ html[data-theme="dark"] .btn-delete {
   gap: 8px;
 }
 
-/* --- Dark-mode contrast fixes (reported 2026-12-11) ---
-   Note cards ALWAYS use light pastel backgrounds (COLOR_TINTS), so
-   card text must stay dark ink in both themes. In dark mode --ink
-   and --muted turn near-white, which made the title invisible on the
-   yellow card and the excerpt/date faint. Orange buttons also keep
-   dark text in both themes; lime buttons in dark mode get dark text. */
+/* --- Note colours in both themes (reworked 2026-12-15) ---
+   Cards and the detail pane carry data-color; the tint + text
+   colours come from CSS vars so dark mode swaps to deep muted
+   tints with light text. Previously cards always used light
+   pastels with forced dark ink — but the default ("") colour used
+   var(--surface), which turns dark in dark mode, leaving dark
+   text on a dark card (unreadable). Tint values mirror
+   COLOR_TINTS / COLOR_TINTS_DARK in src/lib/notes.ts.
+   Contrast: light title ≥ 13.7:1, muted ≥ 5.7:1;
+             dark  title ≥ 9.6:1,  muted ≥ 6.7:1. */
+.note-card,
+.detail-pane {
+  --card-bg: #fffefa;
+  --card-ink: #20201e;
+  --card-muted: #5d5b50;
+  --card-chip-bg: rgba(32, 32, 30, 0.08);
+  --card-chip-ink: #55534a;
+  --card-check-border: #6f6d62;
+  --card-check-done-bg: #00303c;
+  --card-check-done-ink: #fff;
+  --card-track: rgba(32, 32, 30, 0.12);
+  --card-fill: #00303c;
+  background: var(--card-bg);
+  color: var(--card-ink);
+}
+
+.note-card[data-color="yellow"],
+.detail-pane[data-color="yellow"] { --card-bg: #fff8d6; }
+.note-card[data-color="mint"],
+.detail-pane[data-color="mint"] { --card-bg: #e6f4ea; }
+.note-card[data-color="lav"],
+.detail-pane[data-color="lav"] { --card-bg: #ece9ff; }
+.note-card[data-color="peach"],
+.detail-pane[data-color="peach"] { --card-bg: #ffefe6; }
+.note-card[data-color="sky"],
+.detail-pane[data-color="sky"] { --card-bg: #e6f0ff; }
+.note-card[data-color="lime"],
+.detail-pane[data-color="lime"] { --card-bg: #f2f9d8; }
+
+html[data-theme="dark"] .note-card,
+html[data-theme="dark"] .detail-pane {
+  --card-bg: #262622;
+  --card-ink: #f5f3ea;
+  --card-muted: #cfcdc0;
+  --card-chip-bg: rgba(245, 243, 234, 0.12);
+  --card-chip-ink: #e8e6da;
+  --card-check-border: #a8a69a;
+  --card-check-done-bg: #c4e727;
+  --card-check-done-ink: #20201e;
+  --card-track: rgba(245, 243, 234, 0.16);
+  --card-fill: #c4e727;
+}
+
+html[data-theme="dark"] .note-card[data-color="yellow"],
+html[data-theme="dark"] .detail-pane[data-color="yellow"] { --card-bg: #453a10; }
+html[data-theme="dark"] .note-card[data-color="mint"],
+html[data-theme="dark"] .detail-pane[data-color="mint"] { --card-bg: #1e3a2a; }
+html[data-theme="dark"] .note-card[data-color="lav"],
+html[data-theme="dark"] .detail-pane[data-color="lav"] { --card-bg: #332e52; }
+html[data-theme="dark"] .note-card[data-color="peach"],
+html[data-theme="dark"] .detail-pane[data-color="peach"] { --card-bg: #4a2c1c; }
+html[data-theme="dark"] .note-card[data-color="sky"],
+html[data-theme="dark"] .detail-pane[data-color="sky"] { --card-bg: #24344d; }
+html[data-theme="dark"] .note-card[data-color="lime"],
+html[data-theme="dark"] .detail-pane[data-color="lime"] { --card-bg: #37420f; }
+
 .note-card {
-  color: #20201e;
   border-color: #20201e;
   box-shadow: 3px 3px 0 rgba(32, 32, 30, 0.9);
 }
@@ -830,34 +889,158 @@ html[data-theme="dark"] .btn-delete {
   box-shadow: 4px 4px 0 rgba(32, 32, 30, 0.9);
 }
 
+html[data-theme="dark"] .note-card {
+  border-color: #4a4a42;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="dark"] .note-card:hover {
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.55);
+}
+
 .note-card .card-excerpt,
 .note-card .check-preview-row,
 .note-card .progress-label,
 .note-card .card-date {
-  color: #5d5b50;
+  color: var(--card-muted);
 }
 
-.note-card .tag-chip {
-  background: rgba(32, 32, 30, 0.08);
-  color: #55534a;
+.note-card .tag-chip,
+.detail-pane .tag-chip {
+  background: var(--card-chip-bg);
+  color: var(--card-chip-ink);
 }
 
 .note-card .check-box {
-  border-color: #6f6d62;
+  border-color: var(--card-check-border);
 }
 
 .note-card .check-box.done {
-  background: #00303c;
-  border-color: #00303c;
-  color: #fff;
+  background: var(--card-check-done-bg);
+  border-color: var(--card-check-done-bg);
+  color: var(--card-check-done-ink);
 }
 
 .note-card .progress-track {
-  background: rgba(32, 32, 30, 0.12);
+  background: var(--card-track);
 }
 
 .note-card .progress-fill {
-  background: #00303c;
+  background: var(--card-fill);
+}
+
+/* --- Detail (read) view: click a note → detail first, Edit/Delete
+   buttons; the edit form only opens from Edit. Tinted with the
+   note colour via the same data-color vars as cards. --- */
+.detail-pane {
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+html[data-theme="dark"] .detail-pane {
+  border-color: #4a4a42;
+}
+
+.detail-pane .editor-meta {
+  color: var(--card-muted);
+}
+
+.detail-pane .pin-btn {
+  border-color: var(--card-check-border);
+  color: var(--card-ink);
+}
+
+.detail-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.detail-body {
+  font-size: 15px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  min-height: 60px;
+}
+
+.detail-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.detail-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--card-chip-bg);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  text-align: left;
+  width: 100%;
+  color: var(--card-ink);
+}
+
+.detail-check-row .check-box {
+  border-color: var(--card-check-border);
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+.detail-check-row .check-box.done {
+  background: var(--card-check-done-bg);
+  border-color: var(--card-check-done-bg);
+  color: var(--card-check-done-ink);
+}
+
+.detail-check-row.done .detail-check-text {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detail-footer {
+  margin-top: auto;
+  display: flex;
+  gap: 10px;
+  border-top: 1px solid var(--card-track);
+  padding-top: 14px;
+}
+
+.btn-edit {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+html[data-theme="dark"] .btn-edit {
+  color: #20201e;
 }
 
 .btn-primary,
