@@ -3,7 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { NotebookPen } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
@@ -52,9 +52,7 @@ function ResetPasswordForm() {
             alignItems: "flex-start",
           }}
         >
-          <div className="brand-mark">
-            <NotebookPen size={22} />
-          </div>
+          <BrandMark />
           <LanguageSwitch />
         </div>
         <h1>{t.resetTitle}</h1>

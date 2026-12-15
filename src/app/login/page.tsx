@@ -3,7 +3,7 @@
 import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { NotebookPen } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
@@ -47,9 +47,7 @@ function LoginForm() {
             alignItems: "flex-start",
           }}
         >
-          <div className="brand-mark">
-            <NotebookPen size={22} />
-          </div>
+          <BrandMark />
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <ThemeToggle />
             <LanguageSwitch />

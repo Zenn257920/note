@@ -10,7 +10,6 @@ import {
   List,
   ListChecks,
   LogOut,
-  NotebookPen,
   Pencil,
   Pin,
   Plus,
@@ -19,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 
+import BrandMark from "@/components/BrandMark";
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
@@ -632,9 +632,7 @@ export default function NotebookApp({
   return (
     <>
       <header className="topbar">
-        <div className="brand-mark">
-          <NotebookPen size={22} />
-        </div>
+        <BrandMark />
         <div className="brand-title">Notebook</div>
         <label className="search-wrap">
           <Search size={16} color="var(--muted)" />

@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { NotebookPen } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
@@ -49,9 +49,7 @@ export default function RegisterPage() {
             alignItems: "flex-start",
           }}
         >
-          <div className="brand-mark">
-            <NotebookPen size={22} />
-          </div>
+          <BrandMark />
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <ThemeToggle />
             <LanguageSwitch />
