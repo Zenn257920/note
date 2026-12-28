@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { assertDbConfigured, db } from "@/db";
 import { checklistItems, notes, type NoteColor, type NoteType } from "@/db/schema";
 import { cleanTags, isValidColor, type ChecklistItem, type Note } from "@/lib/notes";
+import { sanitizeRichHtml } from "@/lib/rich-text";
 
 function toNote(
   row: typeof notes.$inferSelect,
@@ -98,7 +99,7 @@ export async function createNote(
       userId,
       title: (input.title ?? "").slice(0, 200),
       type,
-      body: (input.body ?? "").slice(0, 50000),
+      body: sanitizeRichHtml((input.body ?? "").slice(0, 50000)),
       color:
         input.color !== undefined && isValidColor(input.color)
           ? input.color
@@ -156,7 +157,8 @@ export async function updateNote(
 
   const update: Partial<typeof notes.$inferInsert> = { updatedAt: new Date() };
   if (patch.title !== undefined) update.title = patch.title.slice(0, 200);
-  if (patch.body !== undefined) update.body = patch.body.slice(0, 50000);
+  if (patch.body !== undefined)
+    update.body = sanitizeRichHtml(patch.body.slice(0, 50000));
   if (patch.pinned !== undefined) update.pinned = patch.pinned;
   if (patch.color !== undefined && isValidColor(patch.color)) {
     update.color = patch.color;

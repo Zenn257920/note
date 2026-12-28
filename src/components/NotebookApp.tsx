@@ -19,6 +19,12 @@ import {
 } from "lucide-react";
 
 import BrandMark from "@/components/BrandMark";
+import RichTextEditor from "@/components/RichTextEditor";
+import {
+  bodyToHtml,
+  isEmptyBody,
+  plainTextFromBody,
+} from "@/lib/rich-text";
 import { authClient } from "@/lib/auth-client";
 import { LanguageSwitch, useLanguage } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
@@ -152,7 +158,7 @@ export default function NotebookApp({
     const qDigits = searchDigits(qRaw);
     const scored = base.map((n) => {
       const title = searchCompact(n.title);
-      const body = searchCompact(n.body);
+      const body = searchCompact(plainTextFromBody(n.body));
       const tags = searchCompact(n.tags.join(" "));
       const items = searchCompact(n.items.map((i) => i.text).join(" "));
       const hay = [title, body, tags, items].join(" ");
@@ -335,7 +341,7 @@ export default function NotebookApp({
     }
     const empty =
       !draftTitle.trim() &&
-      !draftBody.trim() &&
+      isEmptyBody(draftBody) &&
       cleanTags(draftTags).length === 0 &&
       selected.items.length === 0;
     const id = selected.id;
@@ -374,9 +380,9 @@ export default function NotebookApp({
   }, [drafting, cancelDraft, selected, draftTitle, draftBody, draftTags, patchNote]);
 
   // Done: while drafting this is the moment the note is CREATED —
-  // POST the whole draft, then chain into a fresh blank draft so
-  // the user can keep adding notes one after another. An empty
-  // draft creates nothing. Editing an old note just closes.
+  // POST the whole draft, then close back to the list. An empty
+  // draft creates nothing. Editing an old note saves and also
+  // closes back to the list.
   const doneEditing = useCallback(() => {
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
@@ -385,7 +391,7 @@ export default function NotebookApp({
     if (drafting) {
       const empty =
         !draftTitle.trim() &&
-        !draftBody.trim() &&
+        isEmptyBody(draftBody) &&
         cleanTags(draftTags).length === 0 &&
         draftItems.length === 0;
       if (empty) {
@@ -407,7 +413,11 @@ export default function NotebookApp({
         }),
       })
         .then(({ note }) => {
+          // Done closes the editor and returns to the list.
           setNotes((prev) => [note, ...prev]);
+          setDrafting(false);
+          setSelectedId(null);
+          setMode("detail");
           setDraftTitle("");
           setDraftBody("");
           setDraftTags("");
@@ -416,7 +426,7 @@ export default function NotebookApp({
           setDraftPinned(false);
           setDraftColor("");
           setNewItemText("");
-          setFocusTitle(true);
+          window.scrollTo({ top: 0, behavior: "smooth" });
         })
         .catch((e: unknown) =>
           setError(e instanceof Error ? e.message : t.createFailed),
@@ -424,7 +434,44 @@ export default function NotebookApp({
         .finally(() => setSaving(false));
       return;
     }
-    closeEditor();
+    // Done on an existing note: save, then back to the list.
+    if (selected) {
+      const id = selected.id;
+      const empty =
+        !draftTitle.trim() &&
+        isEmptyBody(draftBody) &&
+        cleanTags(draftTags).length === 0 &&
+        selected.items.length === 0;
+      setSelectedId(null);
+      setMode("detail");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (empty) {
+        void api(`/api/notes/${id}`, { method: "DELETE" })
+          .catch(() => {})
+          .finally(() =>
+            setNotes((prev) => prev.filter((n) => n.id !== id)),
+          );
+      } else {
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === id
+              ? {
+                  ...n,
+                  title: draftTitle,
+                  body: draftBody,
+                  tags: cleanTags(draftTags),
+                  updatedAt: new Date().toISOString(),
+                }
+              : n,
+          ),
+        );
+        void patchNote(id, {
+          title: draftTitle,
+          body: draftBody,
+          tags: cleanTags(draftTags),
+        });
+      }
+    }
   }, [
     drafting,
     cancelDraft,
@@ -435,7 +482,8 @@ export default function NotebookApp({
     draftColor,
     draftPinned,
     draftItems,
-    closeEditor,
+    selected,
+    patchNote,
     t,
   ]);
 
@@ -747,14 +795,14 @@ export default function NotebookApp({
             </div>
 
             {editing.type === "text" ? (
-              <textarea
-                className="editor-body"
-                value={draftBody}
+              <RichTextEditor
+                key={drafting ? "draft" : editing.id}
+                initialBody={draftBody}
                 placeholder={t.bodyPlaceholder}
-                aria-label={t.bodyAria}
-                onChange={(e) => {
-                  setDraftBody(e.target.value);
-                  if (!drafting) scheduleSave(editing.id, { body: e.target.value });
+                ariaLabel={t.bodyAria}
+                onChange={(html) => {
+                  setDraftBody(html);
+                  if (!drafting) scheduleSave(editing.id, { body: html });
                 }}
               />
             ) : (
@@ -953,7 +1001,16 @@ export default function NotebookApp({
                 </span>
               </>
             ) : (
-              <p className="detail-body">{selected.body || "…"}</p>
+              isEmptyBody(selected.body) ? (
+                <p className="detail-body">…</p>
+              ) : (
+                <div
+                  className="detail-body rich-content"
+                  dangerouslySetInnerHTML={{
+                    __html: bodyToHtml(selected.body),
+                  }}
+                />
+              )
             )}
 
             {selected.tags.length > 0 && (
@@ -1099,7 +1156,7 @@ export default function NotebookApp({
                         </>
                       ) : (
                         <span className="card-excerpt">
-                          {note.body || "…"}
+                          {plainTextFromBody(note.body) || "…"}
                         </span>
                       )}
                       {note.tags.length > 0 && (
